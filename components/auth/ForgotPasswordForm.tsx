@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import { ArrowRight, LockKeyhole } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { requestPasswordReset } from "@/lib/db";
+import { authApi, isApiNetworkError } from "@/lib/api";
 import { AuthCard } from "@/components/auth/AuthCard";
 import { Button } from "@/components/ui/Button";
 import { Field, Input } from "@/components/ui/Input";
@@ -36,19 +37,35 @@ export function ForgotPasswordForm() {
     mode: "onSubmit",
   });
 
-  const onSubmit = handleSubmit((values) => {
+  const onSubmit = handleSubmit(async (values) => {
     setSubmitting(true);
     try {
       const normalized = values.email.trim().toLowerCase();
-      const { code } = requestPasswordReset(normalized);
-      if (!code) {
-        setError("email", { message: "We couldn't find an AvailCore account with that email." });
-        setSubmitting(false);
-        return;
+      let code: string | undefined;
+      let delivered = false;
+      try {
+        const result = await authApi.forgotPassword(normalized);
+        code = result.code;
+        delivered = result.delivered;
+      } catch (apiError) {
+        if (!isApiNetworkError(apiError)) throw apiError;
+        const local = requestPasswordReset(normalized);
+        if (!local.code) {
+          setError("email", { message: "We couldn't find an AvailCore account with that email." });
+          setSubmitting(false);
+          return;
+        }
+        code = local.code;
       }
       // Held only in memory: a reload sends the visitor back to this step.
-      startReset(normalized, code);
-      toast.success("Reset code ready.", { description: `Demo inbox code: ${code}` });
+      startReset(normalized, code ?? "");
+      toast.success("Reset request received.", {
+        description: delivered
+          ? `If an account exists for ${normalized}, a 6-digit reset code is on its way.`
+          : code
+            ? `Development fallback code: ${code}`
+            : `If an account exists for ${normalized}, a reset code has been sent.`,
+      });
       setSubmitting(false);
       router.push("/verify-reset-otp");
     } catch (err) {
@@ -101,8 +118,8 @@ export function ForgotPasswordForm() {
             <LockKeyhole className="size-4" aria-hidden />
           </span>
           <p className="text-xs leading-relaxed text-muted">
-            The code expires in 10 minutes and can only be used once. In this local demo it is shown on the next
-            screen instead of being emailed.
+            The code expires in 10 minutes and can only be used once. For your security, we never reveal whether
+            an email is registered.
           </p>
         </div>
 
@@ -112,8 +129,7 @@ export function ForgotPasswordForm() {
         </Button>
 
         <p className="text-center text-[0.6875rem] leading-relaxed text-subtle">
-          Try <span className="font-mono text-muted">customer@availcore.com</span> or{" "}
-          <span className="font-mono text-muted">provider@availcore.com</span>.
+          Use the email linked to your AvailCore account. Check spam if the message does not arrive within a minute.
         </p>
       </form>
     </AuthCard>

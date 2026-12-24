@@ -9,7 +9,8 @@ import { z } from "zod";
 import { toast } from "sonner";
 import { ArrowRight, MailQuestion, RotateCcw, ShieldCheck } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
-import { createEmailOtp, verifyEmailOtp } from "@/lib/db";
+import { createEmailOtp, syncRemoteUser, verifyEmailOtp } from "@/lib/db";
+import { authApi, isApiNetworkError } from "@/lib/api";
 import { clearDemoEmailCode, readDemoEmailCode, saveDemoEmailCode } from "@/lib/demoMail";
 import { firstName, safeNext } from "@/lib/format";
 import { AuthCard } from "@/components/auth/AuthCard";
@@ -78,13 +79,29 @@ export function VerifyEmailForm() {
     if (!email || cooldown > 0 || resending) return;
     setResending(true);
     try {
-      const { code } = createEmailOtp(email);
-      if (!code) throw new Error("We couldn't find an account for that email address.");
-      saveDemoEmailCode(email, code);
+      let code = "";
+      let delivered = false;
+      try {
+        const result = await authApi.resendOtp(email);
+        code = result.code;
+        delivered = result.delivered;
+      } catch (apiError) {
+        if (!isApiNetworkError(apiError)) throw apiError;
+        const local = createEmailOtp(email);
+        if (!local.code) throw new Error("We couldn't find an account for that email address.");
+        code = local.code;
+      }
+      if (code) saveDemoEmailCode(email, code);
       setDemoCode(code);
       setCooldown(60);
       reset({ code: "" });
-      toast.success("A fresh code is ready.", { description: `Demo inbox code: ${code}` });
+      toast.success("A fresh code has been sent.", {
+        description: delivered
+          ? `Check ${email} for the new 6-digit code.`
+          : code
+            ? `Development fallback code: ${code}`
+            : "Check your inbox for the new 6-digit code.",
+      });
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "We couldn't resend the code. Try again.");
     } finally {
@@ -92,13 +109,20 @@ export function VerifyEmailForm() {
     }
   }, [cooldown, email, reset, resending]);
 
-  const onSubmit = handleSubmit((values) => {
+  const onSubmit = handleSubmit(async (values) => {
     try {
-      const verified = verifyEmailOtp(email, values.code);
+      let verified: { id: string; name: string };
+      try {
+        const result = await authApi.verifyEmail(email, values.code);
+        verified = syncRemoteUser(result.user);
+      } catch (apiError) {
+        if (!isApiNetworkError(apiError)) throw apiError;
+        verified = verifyEmailOtp(email, values.code);
+      }
       clearDemoEmailCode(email);
       signInAfterVerification(verified.id);
       toast.success(`You're verified, ${firstName(verified.name)}.`, {
-        description: "Welcome to AvailCore — your account is ready.",
+        description: "Welcome to AvailCore - your account is ready.",
       });
       router.replace(nextDest.startsWith("/dashboard") ? nextDest : "/dashboard");
     } catch (err) {
@@ -167,7 +191,7 @@ export function VerifyEmailForm() {
       }
     >
       <form onSubmit={onSubmit} className="space-y-5" noValidate>
-        <DemoInbox code={demoCode} email={email} />
+        <DemoInbox code={demoCode} email={email} sent />
 
         <Field label="6-digit code" htmlFor="otp-0" error={errors.code?.message}>
           <Controller

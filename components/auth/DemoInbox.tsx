@@ -4,7 +4,17 @@ import { Check, Copy, MailCheck } from "lucide-react";
 import { useState } from "react";
 import { toast } from "sonner";
 
-export function DemoInbox({ code, email, label = "Demo inbox" }: { code: string; email?: string; label?: string }) {
+export function DemoInbox({
+  code,
+  email,
+  label = "Development fallback code",
+  sent = false,
+}: {
+  code: string;
+  email?: string;
+  label?: string;
+  sent?: boolean;
+}) {
   const [copied, setCopied] = useState(false);
 
   const copy = async () => {
@@ -24,7 +34,7 @@ export function DemoInbox({ code, email, label = "Demo inbox" }: { code: string;
         <MailCheck className="size-3.5" aria-hidden />
         {label}
         <span className="ml-auto rounded-full bg-surface px-2 py-0.5 font-mono text-[0.5625rem] font-medium normal-case tracking-normal text-subtle">
-          local demo only
+          dev only
         </span>
       </div>
       {code ? (
@@ -43,13 +53,19 @@ export function DemoInbox({ code, email, label = "Demo inbox" }: { code: string;
             </button>
           </div>
           <p className="mt-2 text-[0.6875rem] leading-relaxed text-muted">
-            In production this code is emailed{email ? ` to ${email}` : ""}. Here it&apos;s shown so you can try the flow.
+            Email delivery is not configured on this server, so the code is shown here instead of being
+            emailed{email ? ` to ${email}` : ""}. Add SMTP credentials in the server environment to deliver real email.
           </p>
         </>
+      ) : sent ? (
+        <p className="mt-2 text-xs leading-relaxed text-muted">
+          We emailed a 6-digit code{email ? ` to ${email}` : ""}. It expires in 10 minutes. Check your inbox and spam
+          folder.
+        </p>
       ) : (
         <p className="mt-2 text-xs leading-relaxed text-muted">
-          No code has been sent in this tab yet. Use <strong className="font-semibold text-ink">Resend code</strong> to
-          get a fresh 6-digit code.
+          A 6-digit code is sent to your email inbox. Use <strong className="font-semibold text-ink">Resend code</strong>{" "}
+          if you need a fresh one.
         </p>
       )}
     </div>

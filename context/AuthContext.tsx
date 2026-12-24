@@ -18,19 +18,22 @@ import {
   loginWithPassword,
   SESSION_COOKIE,
   SESSION_KEY,
+  syncRemoteUser,
   verifyLoginTotp,
   type LoginResult,
 } from "@/lib/db";
+import { authApi, isApiNetworkError } from "@/lib/api";
 import type { Role, User } from "@/types";
 
 const PENDING_KEY = "availcore.pending2fa";
 
-export type TwoFactorPending = { userId: string; expiresAt: string };
+export type TwoFactorPending = { userId: string; expiresAt: string; pendingToken?: string };
 
-export function setPendingTwoFactor(userId: string) {
+export function setPendingTwoFactor(userId: string, pendingToken?: string) {
   const payload: TwoFactorPending = {
     userId,
     expiresAt: new Date(Date.now() + 5 * 60 * 1000).toISOString(),
+    ...(pendingToken ? { pendingToken } : {}),
   };
   try {
     window.sessionStorage.setItem(PENDING_KEY, JSON.stringify(payload));
@@ -77,6 +80,7 @@ type AuthContextValue = {
   loginGoogle: () => User;
   verifyPendingTotp: (code: string) => Promise<User>;
   signInAfterVerification: (userId: string) => void;
+  adoptRemoteUser: (user: User) => User;
   logout: () => void;
 };
 
@@ -169,18 +173,38 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return account;
   }, [adoptSession]);
 
+  const adoptRemoteUser = useCallback(
+    (remote: User) => {
+      const synced = syncRemoteUser(remote);
+      writeSession(synced.id);
+      setSession({ userId: synced.id });
+      return synced;
+    },
+    [],
+  );
+
   const verifyPendingTotp = useCallback(
     async (code: string) => {
       const pending = getPendingTwoFactor();
       if (!pending) {
         throw new Error("Your sign-in attempt has expired. Please log in again.");
       }
+      if (pending.pendingToken) {
+        try {
+          const result = await authApi.verifyTotp(code, pending.pendingToken);
+          const account = adoptRemoteUser(result.user);
+          clearPendingTwoFactor();
+          return account;
+        } catch (error) {
+          if (!isApiNetworkError(error)) throw error;
+        }
+      }
       const account = await verifyLoginTotp(pending.userId, code);
       clearPendingTwoFactor();
       adoptSession(account.id);
       return account;
     },
-    [adoptSession],
+    [adoptRemoteUser, adoptSession],
   );
 
   const signInAfterVerification = useCallback(
@@ -191,6 +215,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   );
 
   const logout = useCallback(() => {
+    void authApi.logout().catch(() => undefined);
     clearSession();
     clearPendingTwoFactor();
     setSession(null);
@@ -225,6 +250,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       loginGoogle,
       verifyPendingTotp,
       signInAfterVerification,
+      adoptRemoteUser,
       logout,
     }),
     [
@@ -240,6 +266,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       loginGoogle,
       verifyPendingTotp,
       signInAfterVerification,
+      adoptRemoteUser,
       logout,
     ],
   );

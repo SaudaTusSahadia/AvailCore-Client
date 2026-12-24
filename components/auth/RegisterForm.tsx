@@ -9,7 +9,8 @@ import { z } from "zod";
 import { toast } from "sonner";
 import { ArrowRight, BriefcaseBusiness, Info } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
-import { registerAccount } from "@/lib/db";
+import { registerAccount, syncRemoteUser } from "@/lib/db";
+import { authApi, isApiNetworkError } from "@/lib/api";
 import { saveDemoEmailCode } from "@/lib/demoMail";
 import { safeNext } from "@/lib/format";
 import { AuthCard } from "@/components/auth/AuthCard";
@@ -61,17 +62,38 @@ export function RegisterForm() {
     mode: "onSubmit",
   });
 
-  const onSubmit = handleSubmit((values) => {
+  const onSubmit = handleSubmit(async (values) => {
     setSubmitting(true);
     try {
-      const { user: created, code } = registerAccount({
-        name: values.name,
-        email: values.email,
-        password: values.password,
-      });
-      saveDemoEmailCode(created.email, code);
+      let created: { id: string; name: string; email: string };
+      let code = "";
+      let delivered = false;
+      try {
+        const result = await authApi.register({
+          name: values.name,
+          email: values.email,
+          password: values.password,
+        });
+        created = syncRemoteUser(result.user);
+        code = result.code;
+        delivered = result.delivered;
+      } catch (apiError) {
+        if (!isApiNetworkError(apiError)) throw apiError;
+        const local = registerAccount({
+          name: values.name,
+          email: values.email,
+          password: values.password,
+        });
+        created = local.user;
+        code = local.code;
+      }
+      if (code) saveDemoEmailCode(created.email, code);
       toast.success("Account created — one last step.", {
-        description: `Demo inbox code: ${code}. It expires in 10 minutes.`,
+        description: delivered
+          ? `We emailed a 6-digit verification code to ${created.email}. It expires in 10 minutes.`
+          : code
+            ? `Verification code: ${code}. It expires in 10 minutes.`
+            : "Enter the 6-digit code we sent to your email.",
       });
       setSubmitting(false);
       router.push(`/verify-email?email=${encodeURIComponent(created.email)}${nextSuffix}`);
@@ -202,7 +224,7 @@ export function RegisterForm() {
           </p>
         ) : (
           <p className="text-center text-[0.6875rem] leading-relaxed text-subtle">
-            Next step: confirm your email with a 6-digit code. In this local demo the code is shown on screen.
+            Next step: confirm your email with a 6-digit code sent to your inbox. The code expires in 10 minutes.
           </p>
         )}
       </form>

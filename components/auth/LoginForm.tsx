@@ -8,7 +8,8 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
 import { toast } from "sonner";
 import { ArrowRight, BriefcaseBusiness, CircleCheck, ShieldCheck, UserRound } from "lucide-react";
-import { useAuth } from "@/context/AuthContext";
+import { setPendingTwoFactor, useAuth } from "@/context/AuthContext";
+import { authApi, isApiNetworkError } from "@/lib/api";
 import { saveDemoEmailCode } from "@/lib/demoMail";
 import { firstName, safeNext } from "@/lib/format";
 import type { Role } from "@/types";
@@ -56,7 +57,7 @@ function GoogleMark() {
 export function LoginForm() {
   const router = useRouter();
   const searchParams = useSearchParams();
-  const { login, loginDemo } = useAuth();
+  const { login, loginDemo, adoptRemoteUser } = useAuth();
   const nextParam = searchParams.get("next");
   const nextDest = safeNext(nextParam, "/dashboard");
   const justReset = searchParams.get("reset") === "1";
@@ -74,25 +75,36 @@ export function LoginForm() {
     mode: "onSubmit",
   });
 
-  const onSubmit = handleSubmit((values) => {
+  const onSubmit = handleSubmit(async (values) => {
     setSubmitting(true);
     try {
-      const result = login(values.email, values.password);
+      let result: Awaited<ReturnType<typeof authApi.login>> | ReturnType<typeof login>;
+      try {
+        result = await authApi.login(values.email, values.password);
+      } catch (apiError) {
+        if (!isApiNetworkError(apiError)) throw apiError;
+        result = login(values.email, values.password);
+      }
       if (result.status === "ok") {
+        adoptRemoteUser(result.user);
         toast.success(`Welcome back, ${firstName(result.user.name)}.`);
         setSubmitting(false);
         router.replace(nextDest);
         return;
       }
       if (result.status === "two-factor") {
+        setPendingTwoFactor(result.user.id, "pendingToken" in result ? result.pendingToken : undefined);
         toast.info("Two-factor authentication is on for this account.");
         setSubmitting(false);
         router.push(`/verify-totp?next=${encodeURIComponent(nextDest)}`);
         return;
       }
-      saveDemoEmailCode(result.user.email, result.code);
+      if (result.code) saveDemoEmailCode(result.user.email, result.code);
+      const delivered = "delivered" in result ? result.delivered : false;
       toast.info("Verify your email to finish signing in.", {
-        description: "We've resent a 6-digit code to your inbox.",
+        description: delivered
+          ? `We sent a fresh 6-digit code to ${result.user.email}.`
+          : "We sent a fresh 6-digit code to your inbox.",
       });
       setSubmitting(false);
       router.push(
@@ -105,10 +117,17 @@ export function LoginForm() {
     }
   });
 
-  const handleDemo = (role: Role) => {
+  const handleDemo = async (role: Role) => {
     setDemoBusy(role);
     try {
-      const account = loginDemo(role);
+      let account: Awaited<ReturnType<typeof authApi.demoLogin>>["user"];
+      try {
+        const result = await authApi.demoLogin(role);
+        account = adoptRemoteUser(result.user);
+      } catch (apiError) {
+        if (!isApiNetworkError(apiError)) throw apiError;
+        account = loginDemo(role);
+      }
       toast.success(`Signed in as ${account.name}.`, {
         description: account.readOnly
           ? "Demo admin is read-only — every change is disabled."
@@ -244,6 +263,21 @@ export function LoginForm() {
           <p>
             <span className="text-subtle">twofactor@availcore.com</span> · Demo@1234{" "}
             <span className="font-sans font-semibold text-brand">(2FA)</span>
+          </p>
+          <p className="border-t border-dashed border-line pt-2 text-[0.625rem] text-subtle">
+            Seeded accounts - password <span className="font-semibold text-muted">As1234567890</span>
+          </p>
+          <p>
+            <span className="text-subtle">sauda.cse8.bu@gmail.com</span>{" "}
+            <span className="font-sans font-semibold text-muted">(Admin)</span>
+          </p>
+          <p>
+            <span className="text-subtle">sauda.cse8th.bu@gmail.com</span>{" "}
+            <span className="font-sans font-semibold text-muted">(Provider)</span>
+          </p>
+          <p>
+            <span className="text-subtle">saudatussahadia@gmail.com</span>{" "}
+            <span className="font-sans font-semibold text-muted">(Customer)</span>
           </p>
         </div>
       </div>

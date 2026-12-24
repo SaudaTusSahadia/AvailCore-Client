@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import { ArrowRight, KeyRound } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { resetPasswordWithOtp } from "@/lib/db";
+import { authApi, isApiNetworkError } from "@/lib/api";
 import { AuthCard } from "@/components/auth/AuthCard";
 import { Button, buttonStyles } from "@/components/ui/Button";
 import { Field } from "@/components/ui/Input";
@@ -70,7 +71,12 @@ export function ResetPasswordForm() {
 
   const onSubmit = handleSubmit(async (values) => {
     try {
-      resetPasswordWithOtp({ email: reset.email, otp: reset.otp, newPassword: values.newPassword });
+      try {
+        await authApi.resetPassword(reset.email, reset.otp, values.newPassword);
+      } catch (apiError) {
+        if (!isApiNetworkError(apiError)) throw apiError;
+        resetPasswordWithOtp({ email: reset.email, otp: reset.otp, newPassword: values.newPassword });
+      }
       setCompleted(true);
       clearReset();
       toast.success("Password updated.", { description: "Sign in with your new password." });

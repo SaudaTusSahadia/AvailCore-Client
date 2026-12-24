@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import { ArrowRight, RotateCcw } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { requestPasswordReset, verifyResetOtpOnly } from "@/lib/db";
+import { authApi, isApiNetworkError } from "@/lib/api";
 import { AuthCard } from "@/components/auth/AuthCard";
 import { DemoInbox } from "@/components/auth/DemoInbox";
 import { Button } from "@/components/ui/Button";
@@ -32,7 +33,7 @@ export function VerifyResetOtpForm() {
   const router = useRouter();
   const { reset, setResetOtp, startReset } = useAuth();
   const hasEmail = Boolean(reset.email);
-  const [cooldown, setCooldown] = useState(reset.demoCode ? 60 : 0);
+  const [cooldown, setCooldown] = useState(reset.email ? 60 : 0);
   const [resending, setResending] = useState(false);
 
   const {
@@ -64,12 +65,28 @@ export function VerifyResetOtpForm() {
     if (!reset.email || cooldown > 0 || resending) return;
     setResending(true);
     try {
-      const { code } = requestPasswordReset(reset.email);
-      if (!code) throw new Error("We couldn't find an AvailCore account with that email.");
+      let code = "";
+      let delivered = false;
+      try {
+        const result = await authApi.forgotPassword(reset.email);
+        code = result.code ?? "";
+        delivered = result.delivered;
+      } catch (apiError) {
+        if (!isApiNetworkError(apiError)) throw apiError;
+        const local = requestPasswordReset(reset.email);
+        if (!local.code) throw new Error("We couldn't find an AvailCore account with that email.");
+        code = local.code;
+      }
       startReset(reset.email, code);
       setCooldown(60);
       resetForm({ code: "" });
-      toast.success("A fresh reset code is ready.", { description: `Demo inbox code: ${code}` });
+      toast.success("A fresh reset code has been sent.", {
+        description: delivered
+          ? `Check ${reset.email} for the new 6-digit code.`
+          : code
+            ? `Development fallback code: ${code}`
+            : "Check your inbox for the new 6-digit code.",
+      });
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "We couldn't resend the code. Try again.");
     } finally {
@@ -88,9 +105,14 @@ export function VerifyResetOtpForm() {
     );
   }
 
-  const onSubmit = handleSubmit((values) => {
+  const onSubmit = handleSubmit(async (values) => {
     try {
-      verifyResetOtpOnly(reset.email, values.code);
+      try {
+        await authApi.verifyResetOtp(reset.email, values.code);
+      } catch (apiError) {
+        if (!isApiNetworkError(apiError)) throw apiError;
+        verifyResetOtpOnly(reset.email, values.code);
+      }
       // Verified without consuming: the code is only spent when the password is actually reset.
       setResetOtp(values.code.trim());
       toast.success("Code confirmed. Choose a new password.");
@@ -129,7 +151,7 @@ export function VerifyResetOtpForm() {
       }
     >
       <form onSubmit={onSubmit} className="space-y-5" noValidate>
-        <DemoInbox code={reset.demoCode} email={reset.email} label="Demo inbox · reset code" />
+        <DemoInbox code={reset.demoCode} email={reset.email} label="Reset code delivery" sent />
 
         <Field label="6-digit reset code" htmlFor="reset-otp-0" error={errors.code?.message}>
           <Controller
