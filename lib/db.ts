@@ -314,9 +314,9 @@ export function loginWithPassword(email: string, password: string): LoginResult 
 
 export function demoAccountFor(role: Role) {
   const map: Record<Role, string> = {
-    CUSTOMER: "u-customer",
-    PROVIDER: "u-provider",
-    ADMIN: "u-admin-demo",
+    CUSTOMER: "u-availcore-customer",
+    PROVIDER: "u-availcore-provider",
+    ADMIN: "u-availcore-admin",
   };
   const user = userById(loadDb(), map[role]);
   if (!user) throw new Error("Demo account is unavailable.");

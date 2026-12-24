@@ -26,9 +26,9 @@ const loginSchema = z.object({
 type LoginValues = z.infer<typeof loginSchema>;
 
 const demoRoles: Array<{ role: Role; label: string; sub: string; icon: typeof UserRound }> = [
-  { role: "CUSTOMER", label: "Customer", sub: "Nusrat Jahan", icon: UserRound },
-  { role: "PROVIDER", label: "Provider", sub: "Fixwell Home", icon: BriefcaseBusiness },
-  { role: "ADMIN", label: "Admin", sub: "Read-only demo", icon: ShieldCheck },
+  { role: "CUSTOMER", label: "Customer", sub: "AvailCore demo", icon: UserRound },
+  { role: "PROVIDER", label: "Provider", sub: "AvailCore Home", icon: BriefcaseBusiness },
+  { role: "ADMIN", label: "Admin", sub: "Full access", icon: ShieldCheck },
 ];
 
 function GoogleMark() {
@@ -265,18 +265,19 @@ export function LoginForm() {
             <span className="font-sans font-semibold text-brand">(2FA)</span>
           </p>
           <p className="border-t border-dashed border-line pt-2 text-[0.625rem] text-subtle">
-            Seeded accounts - password <span className="font-semibold text-muted">As1234567890</span>
+            Demo login buttons use backend env credentials. Password for all seeded accounts:{" "}
+            <span className="font-semibold text-muted">As1234567890</span>
           </p>
           <p>
-            <span className="text-subtle">sauda.cse8.bu@gmail.com</span>{" "}
+            <span className="text-subtle">availcore.admin@gmail.com</span>{" "}
             <span className="font-sans font-semibold text-muted">(Admin)</span>
           </p>
           <p>
-            <span className="text-subtle">sauda.cse8th.bu@gmail.com</span>{" "}
+            <span className="text-subtle">availcore.provider@gmail.com</span>{" "}
             <span className="font-sans font-semibold text-muted">(Provider)</span>
           </p>
           <p>
-            <span className="text-subtle">saudatussahadia@gmail.com</span>{" "}
+            <span className="text-subtle">availcore.customer@gmail.com</span>{" "}
             <span className="font-sans font-semibold text-muted">(Customer)</span>
           </p>
         </div>
