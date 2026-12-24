@@ -26,11 +26,11 @@ Auth, image upload and checkout call the AvailCore API first and fall back to th
 | 2FA account | `twofactor@availcore.com` | `Demo@1234` | TOTP secret `JBSWY3DPEHPK3PXP`; a demo authenticator code is shown on the verify screen |
 | Blocked account | `jahid@example.com` | `Demo@1234` | Shows the blocked-account flow |
 | Google demo | `google@availcore.com` | — | "Continue with Google" button runs the full navigation → callback → error-page flow |
-| Seeded Admin | `sauda.cse8.bu@gmail.com` | `As1234567890` | Full admin |
-| Seeded Provider | `sauda.cse8th.bu@gmail.com` | `As1234567890` | Sauda Home Services |
-| Seeded Customer | `saudatussahadia@gmail.com` | `As1234567890` | Customer workspace |
+| Seeded Admin | `availcore.admin@gmail.com` | `As1234567890` | Full admin |
+| Seeded Provider | `availcore.provider@gmail.com` | `As1234567890` | AvailCore Home Services — 4 seeded services |
+| Seeded Customer | `availcore.customer@gmail.com` | `As1234567890` | Customer workspace — 4 seeded bookings |
 
-The sign-in screen also has one-click demo buttons for each role. Every new registration is a **Customer**; admins can promote users later. Passwords and emails can be edited from **Dashboard → Profile** and **Security**.
+The sign-in screen also has one-click demo buttons for each role. The buttons send only `{ role }` to `POST /auth/demo-login`; the backend logs in with the seeded credentials stored in `server/.env` (`DEMO_*`) and sets the session cookies. Every new registration is a **Customer**; admins can promote users later. Passwords and emails can be edited from **Dashboard → Profile** and **Security**.
 
 When SMTP is configured on the server, verification and password-reset codes are emailed using branded templates. If email delivery is unavailable in non-production, the code is shown in a "Development fallback code" card on the relevant screen. Codes expire after 10 minutes.
 
