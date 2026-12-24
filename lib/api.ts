@@ -1,4 +1,5 @@
 import type { Booking, Payment, Role, User } from "@/types";
+import type { ChatHistoryMessage, ChatMessageResult, ChatStatus } from "@/lib/chat";
 
 export const API_BASE_URL = (
   process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5000/api/v1"
@@ -160,6 +161,22 @@ export const authApi = {
   },
   me() {
     return apiRequest<{ user: User }>("/auth/me");
+  },
+};
+
+/* -------------------------------------------------------------------------- */
+/*                               ASSISTANT API                                */
+/* -------------------------------------------------------------------------- */
+
+export const chatApi = {
+  status() {
+    return apiRequest<ChatStatus>("/chat/status");
+  },
+  message(message: string, history: ChatHistoryMessage[]) {
+    return apiRequest<ChatMessageResult>("/chat/message", {
+      method: "POST",
+      body: { message, history },
+    });
   },
 };
 

@@ -1,6 +1,7 @@
 import { Suspense, type ReactNode } from "react";
 import Navbar from "@/components/layout/Navbar";
 import Footer from "@/components/layout/Footer";
+import ChatWidget from "@/components/chat/ChatWidget";
 
 function NavbarFallback() {
   return (
@@ -20,6 +21,7 @@ export default function PublicLayout({ children }: { children: ReactNode }) {
       </Suspense>
       <main className="flex-1">{children}</main>
       <Footer />
+      <ChatWidget />
     </div>
   );
 }
