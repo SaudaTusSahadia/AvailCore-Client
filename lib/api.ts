@@ -1,0 +1,225 @@
+import type { Booking, Payment, Role, User } from "@/types";
+
+export const API_BASE_URL = (
+  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5000/api/v1"
+).replace(/\/+$/, "");
+
+export class ApiError extends Error {
+  status: number;
+  errorSources: Array<{ path?: string; message: string }>;
+  constructor(message: string, status: number, errorSources?: Array<{ path?: string; message: string }>) {
+    super(message);
+    this.name = "ApiError";
+    this.status = status;
+    this.errorSources = errorSources ?? [];
+  }
+}
+
+/** Thrown when the API server cannot be reached at all (offline / not running). */
+export class ApiNetworkError extends Error {
+  constructor(message = "Could not reach the AvailCore server. Check that the backend is running.") {
+    super(message);
+    this.name = "ApiNetworkError";
+  }
+}
+
+export function isApiNetworkError(error: unknown): error is ApiNetworkError {
+  return error instanceof ApiNetworkError;
+}
+
+type ApiEnvelope<T> = {
+  success: boolean;
+  message: string;
+  data: T;
+  meta?: Record<string, unknown>;
+  errorSources?: Array<{ path?: string; message: string }>;
+};
+
+type RequestOptions = {
+  method?: "GET" | "POST" | "PATCH" | "PUT" | "DELETE";
+  body?: unknown;
+  formData?: FormData;
+  signal?: AbortSignal;
+  /** When true, an HTTP 200 response with success:false still resolves with its data. */
+  allowUnsuccessful?: boolean;
+};
+
+export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
+  const url = `${API_BASE_URL}${path.startsWith("/") ? path : `/${path}`}`;
+  const headers: Record<string, string> = { Accept: "application/json" };
+  let body: BodyInit | undefined;
+
+  if (options.formData) {
+    body = options.formData;
+  } else if (options.body !== undefined) {
+    headers["Content-Type"] = "application/json";
+    body = JSON.stringify(options.body);
+  }
+
+  let response: Response;
+  try {
+    response = await fetch(url, {
+      method: options.method ?? "GET",
+      headers,
+      body,
+      credentials: "include",
+      cache: "no-store",
+      signal: options.signal,
+    });
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "AbortError") throw error;
+    throw new ApiNetworkError();
+  }
+
+  let payload: Partial<ApiEnvelope<T>> | null = null;
+  try {
+    payload = (await response.json()) as Partial<ApiEnvelope<T>>;
+  } catch {
+    payload = null;
+  }
+
+  if (!response.ok || (payload?.success === false && !(options.allowUnsuccessful && response.status === 200))) {
+    const message =
+      payload?.message ||
+      (response.status === 0 ? "Could not reach the AvailCore server." : `Request failed (${response.status}).`);
+    throw new ApiError(message, response.status, payload?.errorSources);
+  }
+
+  return payload?.data as T;
+}
+
+/* -------------------------------------------------------------------------- */
+/*                                  AUTH API                                  */
+/* -------------------------------------------------------------------------- */
+
+export type ApiLoginResult =
+  | { status: "ok"; user: User }
+  | { status: "two-factor"; user: User; pendingToken: string; expiresAt: string }
+  | { status: "unverified"; user: User; code: string; delivered?: boolean };
+
+export type ApiOtpResult = { code: string; delivered: boolean };
+export type ApiForgotResult = { code?: string; delivered: boolean };
+
+export const authApi = {
+  register(input: { name: string; email: string; password: string }) {
+    return apiRequest<{ user: User; code: string; delivered: boolean }>("/auth/register", {
+      method: "POST",
+      body: input,
+    });
+  },
+  verifyEmail(email: string, code: string) {
+    return apiRequest<{ user: User }>("/auth/verify-email", {
+      method: "POST",
+      body: { email, code },
+    });
+  },
+  resendOtp(email: string) {
+    return apiRequest<ApiOtpResult>("/auth/resend-otp", {
+      method: "POST",
+      body: { email },
+    });
+  },
+  login(email: string, password: string) {
+    return apiRequest<ApiLoginResult>("/auth/login", {
+      method: "POST",
+      body: { email, password },
+    });
+  },
+  demoLogin(role: Role) {
+    return apiRequest<{ status: "ok"; user: User }>("/auth/demo-login", {
+      method: "POST",
+      body: { role },
+    });
+  },
+  verifyTotp(code: string, pendingToken: string) {
+    return apiRequest<{ status: "ok"; user: User }>("/auth/verify-totp", {
+      method: "POST",
+      body: { code, pendingToken },
+    });
+  },
+  forgotPassword(email: string) {
+    return apiRequest<ApiForgotResult>("/auth/forgot-password", {
+      method: "POST",
+      body: { email },
+    });
+  },
+  verifyResetOtp(email: string, otp: string) {
+    return apiRequest<{ valid: boolean }>("/auth/verify-reset-otp", {
+      method: "POST",
+      body: { email, otp },
+    });
+  },
+  resetPassword(email: string, otp: string, newPassword: string) {
+    return apiRequest<{ success: boolean }>("/auth/reset-password", {
+      method: "POST",
+      body: { email, otp, newPassword },
+    });
+  },
+  logout() {
+    return apiRequest<{ success: boolean }>("/auth/logout", { method: "POST", body: {} });
+  },
+  me() {
+    return apiRequest<{ user: User }>("/auth/me");
+  },
+};
+
+/* -------------------------------------------------------------------------- */
+/*                                UPLOAD API                                  */
+/* -------------------------------------------------------------------------- */
+
+export type UploadImageResult = {
+  url: string;
+  displayUrl: string;
+  deleteUrl: string;
+  thumbUrl: string;
+  width: number | null;
+  height: number | null;
+  size: number | null;
+  provider: "imgbb";
+};
+
+export const uploadsApi = {
+  uploadImage(file: File) {
+    const form = new FormData();
+    form.append("image", file);
+    return apiRequest<UploadImageResult>("/uploads/image", { method: "POST", formData: form });
+  },
+};
+
+/* -------------------------------------------------------------------------- */
+/*                               PAYMENTS API                                 */
+/* -------------------------------------------------------------------------- */
+
+export type StripeIntentResponse = {
+  mode: "stripe";
+  payment: Payment;
+  booking: Booking;
+  clientSecret: string;
+  paymentIntentId: string;
+  publishableKey: string;
+  amount: number;
+  currency: string;
+};
+
+export type StripeConfirmResponse = {
+  verified: boolean;
+  outcome: "SUCCEEDED" | "FAILED" | "PENDING";
+  payment: Payment;
+  booking: Booking;
+};
+
+export const paymentsApi = {
+  createIntent(bookingId: string) {
+    return apiRequest<StripeIntentResponse>("/payments/create-intent", {
+      method: "POST",
+      body: { bookingId },
+    });
+  },
+  confirmIntent(paymentIntentId: string, bookingId?: string) {
+    return apiRequest<StripeConfirmResponse>("/payments/confirm-intent", {
+      method: "POST",
+      body: { paymentIntentId, ...(bookingId ? { bookingId } : {}) },
+      allowUnsuccessful: true,
+    });
+  },
+};

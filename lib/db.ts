@@ -139,6 +139,89 @@ export function getPublicUser(user: User): User {
   return { ...user, password: undefined, totpSecret: undefined };
 }
 
+/**
+ * Keeps the local workspace record in sync with a user returned by the real API.
+ * Seeded users already share IDs with the backend seed; newly registered accounts
+ * are added locally so the dashboard can render their profile and empty workspaces.
+ */
+export function syncRemoteUser(remote: User): User {
+  if (typeof window === "undefined") return getPublicUser(remote);
+  const draft = structuredClone(loadDb());
+  const incoming: User = {
+    ...remote,
+    email: remote.email.trim().toLowerCase(),
+    password: remote.password,
+  };
+  const byId = draft.users.findIndex((user) => user.id === incoming.id);
+  const byEmail = draft.users.findIndex((user) => user.email.toLowerCase() === incoming.email.toLowerCase());
+  const index = byId >= 0 ? byId : byEmail;
+
+  let saved: User;
+  if (index >= 0) {
+    const existing = draft.users[index]!;
+    saved = {
+      ...existing,
+      ...incoming,
+      id: incoming.id,
+      password: existing.password ?? incoming.password,
+      totpSecret: incoming.totpSecret ?? existing.totpSecret,
+    };
+    draft.users[index] = saved;
+  } else {
+    saved = { ...incoming, phone: incoming.phone ?? "", address: incoming.address ?? "", image: incoming.image ?? "" };
+    draft.users.push(saved);
+  }
+  draft.version = DB_VERSION;
+  cache = draft;
+  persist(draft);
+  emit();
+  return getPublicUser(saved);
+}
+
+/** Mirrors a server-verified Stripe PaymentIntent success into the local dashboard state. */
+export function applyRemotePaymentSuccess(
+  bookingId: string,
+  info: { method?: string; stripeRef?: string; paidAt?: string },
+) {
+  return mutateDb((db) => {
+    const booking = db.bookings.find((item) => item.id === bookingId);
+    if (!booking) return null;
+    const nowIso = info.paidAt ?? new Date().toISOString();
+    const payment = db.payments.find((item) => item.bookingId === booking.id);
+    if (payment) {
+      payment.status = "PAID";
+      payment.method = info.method && info.method !== "-" ? info.method : "Card";
+      if (info.stripeRef) payment.stripeRef = info.stripeRef;
+      payment.paidAt = nowIso;
+      payment.updatedAt = nowIso;
+    }
+    if (booking.status !== "PAID" && booking.status !== "COMPLETED") {
+      booking.status = "PAID";
+      pushTimeline(booking, {
+        status: "PAID",
+        label: "Payment confirmed by Stripe",
+        at: nowIso,
+        note: "PaymentIntent verified server-side with Stripe before the booking was marked paid.",
+      });
+    }
+    return { booking, payment };
+  });
+}
+
+/** Mirrors a declined/cancelled Stripe PaymentIntent failure into the local dashboard state. */
+export function applyRemotePaymentFailure(bookingId: string) {
+  return mutateDb((db) => {
+    const booking = db.bookings.find((item) => item.id === bookingId);
+    if (!booking || booking.status === "PAID" || booking.status === "COMPLETED") return null;
+    const payment = db.payments.find((item) => item.bookingId === booking.id);
+    if (payment && payment.status !== "PAID") {
+      payment.status = "FAILED";
+      payment.updatedAt = new Date().toISOString();
+    }
+    return { booking, payment };
+  });
+}
+
 function makeOtp(email: string, purpose: "EMAIL" | "RESET") {
   const code = String(Math.floor(100000 + Math.random() * 900000));
   return {
