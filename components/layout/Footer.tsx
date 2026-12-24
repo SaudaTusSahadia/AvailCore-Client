@@ -60,7 +60,7 @@ export default function Footer() {
         </div>
 
         <div className="border-t border-gray-800 mt-12 pt-7 text-center text-sm text-gray-500">
-          © {new Date().getFullYear()} AvailCore. All rights reserved.
+          © 2026 AvailCore. All rights reserved.
         </div>
 
       </div>
