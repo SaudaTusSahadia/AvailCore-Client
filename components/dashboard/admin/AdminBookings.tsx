@@ -13,6 +13,7 @@ import {
   X,
 } from "lucide-react";
 import { useData } from "@/context/DataContext";
+import { formatCsvDate, type CsvColumn } from "@/lib/export";
 import {
   formatDate,
   formatDateTime,
@@ -20,7 +21,8 @@ import {
   formatMoney,
   formatTime,
 } from "@/lib/format";
-import type { Booking, BookingStatus, Payment } from "@/types";
+import type { Booking, BookingStatus, Payment, User } from "@/types";
+import { ExportButton } from "@/components/shared/ExportButton";
 import { ServiceImage } from "@/components/shared/ServiceImage";
 import { StatusBadge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -38,6 +40,33 @@ function labelFor(status: string) {
   return status.charAt(0) + status.slice(1).toLowerCase();
 }
 
+type BookingRow = {
+  booking: Booking;
+  customer: User | undefined;
+  provider: User | undefined;
+  payment: Payment | undefined;
+};
+
+const BOOKING_EXPORT_COLUMNS: CsvColumn<BookingRow>[] = [
+  { header: "Booking ref", value: ({ booking }) => booking.ref },
+  { header: "Booking ID", value: ({ booking }) => booking.id },
+  { header: "Service", value: ({ booking }) => booking.serviceTitle },
+  { header: "Customer", value: ({ booking, customer }) => customer?.name ?? booking.customerName },
+  { header: "Customer email", value: ({ customer }) => customer?.email ?? "" },
+  { header: "Customer phone", value: ({ booking, customer }) => booking.customerPhone || customer?.phone || "" },
+  { header: "Provider", value: ({ booking, provider }) => provider?.name ?? booking.providerName },
+  { header: "Provider email", value: ({ provider }) => provider?.email ?? "" },
+  { header: "Provider business", value: ({ provider }) => provider?.businessName ?? "" },
+  { header: "Scheduled at", value: ({ booking }) => formatCsvDate(booking.scheduledAt) },
+  { header: "Duration (minutes)", value: ({ booking }) => booking.duration },
+  { header: "Address", value: ({ booking }) => booking.address },
+  { header: "Amount (BDT)", value: ({ booking }) => booking.amount },
+  { header: "Booking status", value: ({ booking }) => booking.status },
+  { header: "Payment ref", value: ({ payment }) => payment?.ref ?? "" },
+  { header: "Payment status", value: ({ payment }) => payment?.status ?? "" },
+  { header: "Created at", value: ({ booking }) => formatCsvDate(booking.createdAt) },
+];
+
 export function AdminBookings() {
   const { db, ready, error, retry } = useData();
   const [query, setQuery] = useState("");
@@ -45,7 +74,7 @@ export function AdminBookings() {
   const [limit, setLimit] = useState(10);
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
-  const rows = useMemo(() => {
+  const rows = useMemo<BookingRow[]>(() => {
     if (!db) return [];
     const userMap = new Map(db.users.map((u) => [u.id, u]));
     const paymentMap = new Map(db.payments.map((p) => [p.bookingId, p]));
@@ -129,6 +158,14 @@ export function AdminBookings() {
         eyebrow="Admin console"
         title="Bookings"
         description="Every request across the marketplace, from first enquiry to completed visit. Open a booking to inspect its timeline, customer notes and payment record."
+        actions={
+          <ExportButton
+            filename="availcore-bookings"
+            rows={filtered}
+            columns={BOOKING_EXPORT_COLUMNS}
+            label="Export bookings"
+          />
+        }
       />
 
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">

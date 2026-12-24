@@ -22,8 +22,10 @@ import clsx from "clsx";
 import { useAuth } from "@/context/AuthContext";
 import { useData } from "@/context/DataContext";
 import { acceptBooking, bookingEnd, completeBooking, findOverlap, rejectBooking } from "@/lib/db";
+import { formatCsvDate, type CsvColumn } from "@/lib/export";
 import { formatDate, formatDuration, formatMoney, formatTime } from "@/lib/format";
 import type { Booking } from "@/types";
+import { ExportButton } from "@/components/shared/ExportButton";
 import { ServiceImage } from "@/components/shared/ServiceImage";
 import { StatusBadge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -63,6 +65,21 @@ function sortBookings(bookings: Booking[], tab: TabValue) {
   }
   return [...bookings].sort((a, b) => time(a) - time(b));
 }
+
+const BOOKING_EXPORT_COLUMNS: CsvColumn<Booking>[] = [
+  { header: "Booking ref", value: (booking) => booking.ref },
+  { header: "Booking ID", value: (booking) => booking.id },
+  { header: "Service", value: (booking) => booking.serviceTitle },
+  { header: "Customer", value: (booking) => booking.customerName },
+  { header: "Customer phone", value: (booking) => booking.customerPhone },
+  { header: "Scheduled at", value: (booking) => formatCsvDate(booking.scheduledAt) },
+  { header: "Duration (minutes)", value: (booking) => booking.duration },
+  { header: "Address", value: (booking) => booking.address },
+  { header: "Notes", value: (booking) => booking.notes },
+  { header: "Amount (BDT)", value: (booking) => booking.amount },
+  { header: "Status", value: (booking) => booking.status },
+  { header: "Created at", value: (booking) => formatCsvDate(booking.createdAt) },
+];
 
 export function ProviderBookings() {
   const { user } = useAuth();
@@ -215,6 +232,14 @@ export function ProviderBookings() {
         eyebrow="Provider workspace"
         title="Bookings"
         description="Answer new requests, keep an eye on paid visits and mark jobs complete after the work is done. Overlapping jobs can't be accepted."
+        actions={
+          <ExportButton
+            filename="availcore-provider-bookings"
+            rows={mine}
+            columns={BOOKING_EXPORT_COLUMNS}
+            label="Export bookings"
+          />
+        }
       />
 
       <div className="grid grid-cols-2 gap-3.5 sm:gap-4 lg:grid-cols-4">

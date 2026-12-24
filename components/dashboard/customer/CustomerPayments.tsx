@@ -14,8 +14,10 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useData } from "@/context/DataContext";
+import { formatCsvDate, type CsvColumn } from "@/lib/export";
 import { formatDate, formatMoney } from "@/lib/format";
 import type { Booking, Payment } from "@/types";
+import { ExportButton } from "@/components/shared/ExportButton";
 import { Badge, StatusBadge } from "@/components/ui/Badge";
 import { Button, buttonStyles } from "@/components/ui/Button";
 import { EmptyState, ErrorState, Skeleton } from "@/components/ui/States";
@@ -59,6 +61,23 @@ function PaymentStatus({ payment }: { payment: Payment }) {
   if (payment.status === "PENDING") return <Badge tone="warning" dot>Awaiting payment</Badge>;
   return <StatusBadge status={payment.status} />;
 }
+
+const PAYMENT_EXPORT_COLUMNS: CsvColumn<Row>[] = [
+  { header: "Payment ref", value: ({ payment }) => payment.ref },
+  { header: "Payment ID", value: ({ payment }) => payment.id },
+  { header: "Booking ref", value: ({ booking, payment }) => booking?.ref ?? payment.bookingId },
+  { header: "Service", value: ({ booking }) => booking?.serviceTitle ?? "" },
+  { header: "Provider", value: ({ booking }) => booking?.providerName ?? "" },
+  { header: "Method", value: ({ payment }) => payment.method },
+  { header: "Amount (BDT)", value: ({ payment }) => payment.amount },
+  { header: "Status", value: ({ payment }) => payment.status },
+  { header: "Refund state", value: ({ payment }) => payment.refundState },
+  { header: "Stripe ref", value: ({ payment }) => payment.stripeRef },
+  { header: "Created at", value: ({ payment }) => formatCsvDate(payment.createdAt) },
+  { header: "Paid at", value: ({ payment }) => formatCsvDate(payment.paidAt) },
+  { header: "Refund requested at", value: ({ payment }) => formatCsvDate(payment.refundRequestedAt) },
+  { header: "Refunded at", value: ({ payment }) => formatCsvDate(payment.refundedAt) },
+];
 
 export function CustomerPayments() {
   const { user } = useAuth();
@@ -143,10 +162,18 @@ export function CustomerPayments() {
         title="Payments"
         description="Every card payment, refund and receipt tied to your bookings. Payments are verified by Stripe before a booking is marked paid."
         actions={
-          <Link href="/dashboard/customer/bookings" className={buttonStyles({ variant: "outline" })}>
-            View bookings
-            <ArrowRight className="size-4" aria-hidden />
-          </Link>
+          <>
+            <ExportButton
+              filename="availcore-my-payments"
+              rows={rows}
+              columns={PAYMENT_EXPORT_COLUMNS}
+              label="Export payments"
+            />
+            <Link href="/dashboard/customer/bookings" className={buttonStyles({ variant: "outline" })}>
+              View bookings
+              <ArrowRight className="size-4" aria-hidden />
+            </Link>
+          </>
         }
       />
 

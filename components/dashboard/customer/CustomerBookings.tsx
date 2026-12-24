@@ -14,8 +14,10 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useData } from "@/context/DataContext";
+import { formatCsvDate, type CsvColumn } from "@/lib/export";
 import { formatDate, formatDuration, formatMoney, formatTime } from "@/lib/format";
 import type { Booking } from "@/types";
+import { ExportButton } from "@/components/shared/ExportButton";
 import { ServiceImage } from "@/components/shared/ServiceImage";
 import { StatusBadge } from "@/components/ui/Badge";
 import { Button, buttonStyles } from "@/components/ui/Button";
@@ -30,6 +32,20 @@ function matchesTab(booking: Booking, tab: string) {
   if (tab === "CLOSED") return booking.status === "REJECTED" || booking.status === "CANCELLED";
   return booking.status === tab;
 }
+
+const BOOKING_EXPORT_COLUMNS: CsvColumn<Booking>[] = [
+  { header: "Booking ref", value: (booking) => booking.ref },
+  { header: "Booking ID", value: (booking) => booking.id },
+  { header: "Service", value: (booking) => booking.serviceTitle },
+  { header: "Provider", value: (booking) => booking.providerName },
+  { header: "Scheduled at", value: (booking) => formatCsvDate(booking.scheduledAt) },
+  { header: "Duration (minutes)", value: (booking) => booking.duration },
+  { header: "Address", value: (booking) => booking.address },
+  { header: "Notes", value: (booking) => booking.notes },
+  { header: "Amount (BDT)", value: (booking) => booking.amount },
+  { header: "Status", value: (booking) => booking.status },
+  { header: "Created at", value: (booking) => formatCsvDate(booking.createdAt) },
+];
 
 export function CustomerBookings() {
   const { user } = useAuth();
@@ -98,10 +114,18 @@ export function CustomerBookings() {
         title="My bookings"
         description="Every request, accepted job and completed visit — with the next step for each one."
         actions={
-          <Link href="/services" className={buttonStyles()}>
-            <Plus className="size-4" aria-hidden />
-            Book a service
-          </Link>
+          <>
+            <ExportButton
+              filename="availcore-my-bookings"
+              rows={bookings}
+              columns={BOOKING_EXPORT_COLUMNS}
+              label="Export bookings"
+            />
+            <Link href="/services" className={buttonStyles()}>
+              <Plus className="size-4" aria-hidden />
+              Book a service
+            </Link>
+          </>
         }
       />
 

@@ -8,7 +8,10 @@ import { toast } from "sonner";
 import { BadgeCheck, CircleUserRound, Info, MapPin, Save, ShieldAlert } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { updateAccountProfile } from "@/lib/db";
+import { formatCsvDate, type CsvColumn } from "@/lib/export";
 import { formatDate } from "@/lib/format";
+import type { User } from "@/types";
+import { ExportButton } from "@/components/shared/ExportButton";
 import { ImageUploader } from "@/components/shared/ImageUploader";
 import { Avatar } from "@/components/ui/Avatar";
 import { Badge, RoleBadge } from "@/components/ui/Badge";
@@ -53,6 +56,21 @@ function buildSchema(role: "CUSTOMER" | "PROVIDER" | "ADMIN" | undefined) {
 }
 
 type ProfileValues = { name: string; phone: string; address: string; image: string };
+
+const ACCOUNT_EXPORT_COLUMNS: CsvColumn<User>[] = [
+  { header: "Account ID", value: (account) => account.id },
+  { header: "Name", value: (account) => account.name },
+  { header: "Email", value: (account) => account.email },
+  { header: "Phone", value: (account) => account.phone },
+  { header: "Address", value: (account) => account.address },
+  { header: "Role", value: (account) => account.role },
+  { header: "Business name", value: (account) => account.businessName ?? "" },
+  { header: "Status", value: (account) => (account.isBlocked ? "Blocked" : "Active") },
+  { header: "Email verified", value: (account) => (account.emailVerified ? "Yes" : "No") },
+  { header: "Two-factor enabled", value: (account) => (account.twoFactorEnabled ? "Yes" : "No") },
+  { header: "Profile image URL", value: (account) => account.image },
+  { header: "Member since", value: (account) => formatCsvDate(account.createdAt) },
+];
 
 export function ProfileForm() {
   const { user } = useAuth();
@@ -126,6 +144,14 @@ export function ProfileForm() {
         eyebrow="Account"
         title="Profile"
         description="Keep your contact details current. Customers need a phone number before booking; providers use it to confirm the visit."
+        actions={
+          <ExportButton
+            filename={`availcore-${user.role.toLowerCase()}-account`}
+            rows={[user]}
+            columns={ACCOUNT_EXPORT_COLUMNS}
+            label="Export account info"
+          />
+        }
       />
 
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1.15fr_.85fr]">
@@ -214,7 +240,7 @@ export function ProfileForm() {
               disabled={readOnly || saving}
               onBusyChange={setUploading}
               label="Upload photo"
-              hint="Square photo works best. JPG, PNG, WebP, GIF or AVIF up to 5 MB. Hosted on ImgBB."
+              hint="Square photo works best. JPG, PNG, WebP, GIF or AVIF up to 5 MB."
               onUploaded={(url) => {
                 setImageFailed(false);
                 setValue("image", url, { shouldDirty: true, shouldValidate: true });

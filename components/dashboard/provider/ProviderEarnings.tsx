@@ -12,9 +12,11 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useData } from "@/context/DataContext";
+import { formatCsvDate, type CsvColumn } from "@/lib/export";
 import { formatDate, formatMoney, formatNumber } from "@/lib/format";
 import { buildMonthlySeries, isSameMonth } from "@/lib/analytics";
 import type { Booking, Payment } from "@/types";
+import { ExportButton } from "@/components/shared/ExportButton";
 import { Badge, StatusBadge } from "@/components/ui/Badge";
 import { buttonStyles } from "@/components/ui/Button";
 import { EmptyState, ErrorState, Skeleton } from "@/components/ui/States";
@@ -23,6 +25,20 @@ import { StatCard, StatCardSkeleton } from "@/components/dashboard/StatCard";
 import { EarningsChart } from "@/components/dashboard/Charts";
 
 type Row = { payment: Payment; booking?: Booking };
+
+const EARNINGS_EXPORT_COLUMNS: CsvColumn<Row>[] = [
+  { header: "Payment ref", value: ({ payment }) => payment.ref },
+  { header: "Payment ID", value: ({ payment }) => payment.id },
+  { header: "Booking ref", value: ({ booking, payment }) => booking?.ref ?? payment.bookingId },
+  { header: "Service", value: ({ booking }) => booking?.serviceTitle ?? "" },
+  { header: "Customer", value: ({ booking }) => booking?.customerName ?? "" },
+  { header: "Amount (BDT)", value: ({ payment }) => payment.amount },
+  { header: "Status", value: ({ payment }) => payment.status },
+  { header: "Method", value: ({ payment }) => payment.method },
+  { header: "Stripe ref", value: ({ payment }) => payment.stripeRef },
+  { header: "Paid at", value: ({ payment }) => formatCsvDate(payment.paidAt ?? payment.updatedAt) },
+  { header: "Booking status", value: ({ booking }) => booking?.status ?? "" },
+];
 
 export function ProviderEarnings() {
   const { user } = useAuth();
@@ -110,10 +126,18 @@ export function ProviderEarnings() {
         title="Earnings"
         description="What you've earned from verified customer payments. Every amount here comes from a booking whose payment was confirmed by Stripe."
         actions={
-          <Link href="/dashboard/provider/bookings" className={buttonStyles({ variant: "outline" })}>
-            View bookings
-            <ArrowRight className="size-4" aria-hidden />
-          </Link>
+          <>
+            <ExportButton
+              filename="availcore-earnings"
+              rows={data.rows}
+              columns={EARNINGS_EXPORT_COLUMNS}
+              label="Export earnings"
+            />
+            <Link href="/dashboard/provider/bookings" className={buttonStyles({ variant: "outline" })}>
+              View bookings
+              <ArrowRight className="size-4" aria-hidden />
+            </Link>
+          </>
         }
       />
 

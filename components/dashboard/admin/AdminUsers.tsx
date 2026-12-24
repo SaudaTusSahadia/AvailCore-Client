@@ -18,8 +18,10 @@ import { toast } from "sonner";
 import { useAuth } from "@/context/AuthContext";
 import { useData } from "@/context/DataContext";
 import { adminSetUserBlocked, adminUpdateUserRole } from "@/lib/db";
+import { formatCsvDate, type CsvColumn } from "@/lib/export";
 import { formatDate } from "@/lib/format";
 import type { Role, User } from "@/types";
+import { ExportButton } from "@/components/shared/ExportButton";
 import { Avatar } from "@/components/ui/Avatar";
 import { Badge, RoleBadge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -45,6 +47,20 @@ const ROLE_NOTE: Record<Role, string> = {
 
 type RoleFilter = "ALL" | Role;
 type StatusFilter = "ALL" | "ACTIVE" | "BLOCKED";
+
+const USER_EXPORT_COLUMNS: CsvColumn<User>[] = [
+  { header: "User ID", value: (item) => item.id },
+  { header: "Name", value: (item) => item.name },
+  { header: "Email", value: (item) => item.email },
+  { header: "Phone", value: (item) => item.phone },
+  { header: "Role", value: (item) => item.role },
+  { header: "Status", value: (item) => (item.isBlocked ? "Blocked" : "Active") },
+  { header: "Email verified", value: (item) => (item.emailVerified ? "Yes" : "No") },
+  { header: "Two-factor enabled", value: (item) => (item.twoFactorEnabled ? "Yes" : "No") },
+  { header: "Business name", value: (item) => item.businessName ?? "" },
+  { header: "Address", value: (item) => item.address ?? "" },
+  { header: "Joined", value: (item) => formatCsvDate(item.createdAt) },
+];
 
 export function AdminUsers() {
   const { user } = useAuth();
@@ -167,9 +183,12 @@ export function AdminUsers() {
         title="Users"
         description="Search every account, change roles and block or unblock access. New sign-ups always start as customers, and admins can't change their own role or block themselves."
         actions={
-          <Badge tone={readOnly ? "warning" : "success"} dot>
-            {readOnly ? "Read-only demo session" : "Full admin access"}
-          </Badge>
+          <>
+            <ExportButton filename="availcore-users" rows={filtered} columns={USER_EXPORT_COLUMNS} label="Export users" />
+            <Badge tone={readOnly ? "warning" : "success"} dot>
+              {readOnly ? "Read-only demo session" : "Full admin access"}
+            </Badge>
+          </>
         }
       />
 

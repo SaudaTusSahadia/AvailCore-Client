@@ -20,8 +20,10 @@ import { toast } from "sonner";
 import { useAuth } from "@/context/AuthContext";
 import { useData } from "@/context/DataContext";
 import { adminSetServiceStatus } from "@/lib/db";
+import { formatCsvDate, type CsvColumn } from "@/lib/export";
 import { formatDuration, formatMoney } from "@/lib/format";
-import type { Service, ServiceStatus } from "@/types";
+import type { Service, ServiceStatus, User } from "@/types";
+import { ExportButton } from "@/components/shared/ExportButton";
 import { ServiceImage } from "@/components/shared/ServiceImage";
 import { CategoryIcon } from "@/components/shared/CategoryIcon";
 import { StatusBadge } from "@/components/ui/Badge";
@@ -34,6 +36,8 @@ import { StatCard, StatCardSkeleton } from "@/components/dashboard/StatCard";
 
 type StatusFilter = "ALL" | ServiceStatus;
 
+type ServiceRow = { service: Service; provider: User | undefined };
+
 export function AdminServices() {
   const { user } = useAuth();
   const { db, ready, error, retry } = useData();
@@ -43,7 +47,7 @@ export function AdminServices() {
   const [target, setTarget] = useState<{ service: Service; next: ServiceStatus } | null>(null);
   const [busy, setBusy] = useState(false);
 
-  const rows = useMemo(() => {
+  const rows = useMemo<ServiceRow[]>(() => {
     if (!db) return [];
     const userMap = new Map(db.users.map((u) => [u.id, u]));
     return [...db.services]
@@ -121,6 +125,22 @@ export function AdminServices() {
     return { total: list.length, open };
   };
 
+  const serviceExportColumns: CsvColumn<ServiceRow>[] = [
+    { header: "Service title", value: ({ service }) => service.title },
+    { header: "Service ID", value: ({ service }) => service.id },
+    { header: "Category", value: ({ service }) => categoryMap.get(service.categoryId)?.name ?? "" },
+    { header: "Provider", value: ({ service, provider }) => provider?.name ?? "" },
+    { header: "Provider business", value: ({ provider }) => provider?.businessName ?? "" },
+    { header: "Price (BDT)", value: ({ service }) => service.price },
+    { header: "Duration (minutes)", value: ({ service }) => service.duration },
+    { header: "Status", value: ({ service }) => service.status },
+    { header: "Areas", value: ({ service }) => service.areas.join("; ") },
+    { header: "Total bookings", value: ({ service }) => bookingCount(service.id).total },
+    { header: "Open bookings", value: ({ service }) => bookingCount(service.id).open },
+    { header: "Created at", value: ({ service }) => formatCsvDate(service.createdAt) },
+    { header: "Updated at", value: ({ service }) => formatCsvDate(service.updatedAt) },
+  ];
+
   const clearFilters = () => {
     setQuery("");
     setStatusFilter("ALL");
@@ -154,12 +174,20 @@ export function AdminServices() {
         title="Services"
         description="Every listing across all providers. Activate a service to make it bookable, or deactivate it to hide it from customers without deleting anything."
         actions={
-          readOnly ? (
-            <span className="inline-flex items-center gap-1.5 rounded-full border border-warning/25 bg-warning-soft px-3 py-1.5 text-[0.6875rem] font-semibold text-warning">
-              <ShieldAlert className="size-3.5" aria-hidden />
-              Read-only demo session
-            </span>
-          ) : undefined
+          <>
+            <ExportButton
+              filename="availcore-services"
+              rows={filtered}
+              columns={serviceExportColumns}
+              label="Export services"
+            />
+            {readOnly ? (
+              <span className="inline-flex items-center gap-1.5 rounded-full border border-warning/25 bg-warning-soft px-3 py-1.5 text-[0.6875rem] font-semibold text-warning">
+                <ShieldAlert className="size-3.5" aria-hidden />
+                Read-only demo session
+              </span>
+            ) : null}
+          </>
         }
       />
 

@@ -18,8 +18,10 @@ import { toast } from "sonner";
 import { useAuth } from "@/context/AuthContext";
 import { useData } from "@/context/DataContext";
 import { deleteService, updateService } from "@/lib/db";
+import { formatCsvDate, type CsvColumn } from "@/lib/export";
 import { formatDuration, formatMoney } from "@/lib/format";
 import type { Service, ServiceStatus } from "@/types";
+import { ExportButton } from "@/components/shared/ExportButton";
 import { ServiceImage } from "@/components/shared/ServiceImage";
 import { CategoryIcon } from "@/components/shared/CategoryIcon";
 import { StatusBadge } from "@/components/ui/Badge";
@@ -90,6 +92,19 @@ export function ProviderServices() {
   }
 
   const categoryOf = (id: string) => db.categories.find((c) => c.id === id);
+  const bookingCount = (serviceId: string) => db.bookings.filter((b) => b.serviceId === serviceId).length;
+
+  const serviceExportColumns: CsvColumn<Service>[] = [
+    { header: "Service title", value: (service) => service.title },
+    { header: "Service ID", value: (service) => service.id },
+    { header: "Category", value: (service) => categoryOf(service.categoryId)?.name ?? "" },
+    { header: "Price (BDT)", value: (service) => service.price },
+    { header: "Duration (minutes)", value: (service) => service.duration },
+    { header: "Status", value: (service) => service.status },
+    { header: "Areas", value: (service) => service.areas.join("; ") },
+    { header: "Total bookings", value: (service) => bookingCount(service.id) },
+    { header: "Updated at", value: (service) => formatCsvDate(service.updatedAt) },
+  ];
 
   const confirmStatus = () => {
     if (!statusTarget) return;
@@ -137,10 +152,18 @@ export function ProviderServices() {
         title="My services"
         description="What customers see when they browse AvailCore. Keep prices, durations and areas up to date — deactivated services stay here but are hidden from the public catalogue."
         actions={
-          <Link href="/dashboard/provider/services/new" className={buttonStyles()}>
-            <Plus className="size-4" aria-hidden />
-            Add a service
-          </Link>
+          <>
+            <ExportButton
+              filename="availcore-provider-services"
+              rows={services}
+              columns={serviceExportColumns}
+              label="Export services"
+            />
+            <Link href="/dashboard/provider/services/new" className={buttonStyles()}>
+              <Plus className="size-4" aria-hidden />
+              Add a service
+            </Link>
+          </>
         }
       />
 

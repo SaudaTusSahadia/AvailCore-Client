@@ -17,8 +17,10 @@ import { toast } from "sonner";
 import { useAuth } from "@/context/AuthContext";
 import { useData } from "@/context/DataContext";
 import { adminMarkRefundDone } from "@/lib/db";
+import { formatCsvDate, type CsvColumn } from "@/lib/export";
 import { formatDate, formatDateTime, formatMoney } from "@/lib/format";
 import type { Booking, Payment, User } from "@/types";
+import { ExportButton } from "@/components/shared/ExportButton";
 import { Badge, StatusBadge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
 import { Input, Select } from "@/components/ui/Input";
@@ -80,6 +82,26 @@ function rowDate(row: Row) {
   const { payment } = row;
   return payment.refundRequestedAt ?? payment.paidAt ?? payment.updatedAt ?? payment.createdAt;
 }
+
+const PAYMENT_EXPORT_COLUMNS: CsvColumn<Row>[] = [
+  { header: "Payment ref", value: ({ payment }) => payment.ref },
+  { header: "Payment ID", value: ({ payment }) => payment.id },
+  { header: "Booking ref", value: ({ booking, payment }) => booking?.ref ?? payment.bookingId },
+  { header: "Service", value: ({ booking }) => booking?.serviceTitle ?? "" },
+  { header: "Customer", value: ({ customer, booking }) => customer?.name ?? booking?.customerName ?? "" },
+  { header: "Customer email", value: ({ customer }) => customer?.email ?? "" },
+  { header: "Provider", value: ({ provider, booking }) => provider?.name ?? booking?.providerName ?? "" },
+  { header: "Provider business", value: ({ provider }) => provider?.businessName ?? "" },
+  { header: "Amount (BDT)", value: ({ payment }) => payment.amount },
+  { header: "Status", value: ({ payment }) => payment.status },
+  { header: "Refund state", value: ({ payment }) => payment.refundState },
+  { header: "Method", value: ({ payment }) => payment.method },
+  { header: "Stripe ref", value: ({ payment }) => payment.stripeRef },
+  { header: "Created at", value: ({ payment }) => formatCsvDate(payment.createdAt) },
+  { header: "Paid at", value: ({ payment }) => formatCsvDate(payment.paidAt) },
+  { header: "Refund requested at", value: ({ payment }) => formatCsvDate(payment.refundRequestedAt) },
+  { header: "Refunded at", value: ({ payment }) => formatCsvDate(payment.refundedAt) },
+];
 
 export function AdminPayments() {
   const { user } = useAuth();
@@ -214,9 +236,17 @@ export function AdminPayments() {
         title="Payments & refunds"
         description="Every checkout attempt and verified Stripe payment on AvailCore. Full refunds for eligible cancellations are processed manually here — marking one done updates the customer's receipt."
         actions={
-          <Badge tone={readOnly ? "warning" : "success"} dot>
-            {readOnly ? "Read-only demo session" : "Full admin access"}
-          </Badge>
+          <>
+            <ExportButton
+              filename="availcore-payments"
+              rows={filtered}
+              columns={PAYMENT_EXPORT_COLUMNS}
+              label="Export payments"
+            />
+            <Badge tone={readOnly ? "warning" : "success"} dot>
+              {readOnly ? "Read-only demo session" : "Full admin access"}
+            </Badge>
+          </>
         }
       />
 
