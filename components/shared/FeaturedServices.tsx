@@ -1,93 +1,122 @@
+"use client";
 
+import { useMemo } from "react";
 import Link from "next/link";
-import { ArrowRight } from "lucide-react";
-import ServiceCard from "@/components/shared/ServiceCard";
+import { ArrowRight, ArrowUpRight, BadgeCheck, Clock3, Star } from "lucide-react";
+import { useData } from "@/context/DataContext";
+import { formatDuration, formatMoney } from "@/lib/format";
+import { CategoryIcon } from "@/components/shared/CategoryIcon";
+import { ServiceImage } from "@/components/shared/ServiceImage";
+import { Skeleton } from "@/components/ui/States";
 
-const services = [
-  {
-    title: "Home Cleaning",
-    description: "Professional cleaning services to keep your home fresh and spotless.",
-    price: 800,
-    category: "Home Care",
-    icon: "🧹",
-  },
-  {
-    title: "Plumbing",
-    description: "Reliable plumbing solutions for leaks, repairs and installations.",
-    price: 500,
-    category: "Repair",
-    icon: "🔧",
-  },
-  {
-    title: "Electrical Repair",
-    description: "Safe and professional electrical maintenance and repair.",
-    price: 600,
-    category: "Repair",
-    icon: "⚡",
-  },
-  {
-    title: "AC Servicing",
-    description: "Keep your air conditioner running smoothly with expert care.",
-    price: 1000,
-    category: "Maintenance",
-    icon: "❄️",
-  },
-  {
-    title: "Painting",
-    description: "Give your home a fresh look with professional painting.",
-    price: 1500,
-    category: "Home Improvement",
-    icon: "🎨",
-  },
-  {
-    title: "Appliance Repair",
-    description: "Get help with everyday household appliance problems.",
-    price: 700,
-    category: "Repair",
-    icon: "🛠️",
-  },
+const featureOrder = [
+  "s-deep-clean",
+  "s-ac-jet",
+  "s-leak-repair",
+  "s-room-paint",
+  "s-wiring",
+  "s-pest-general",
 ];
 
-export default function FeaturedServices() {
+export function FeaturedServices() {
+  const { db } = useData();
+
+  const items = useMemo(() => {
+    if (!db) return [];
+    return featureOrder
+      .map((id) => db.services.find((service) => service.id === id && service.status === "ACTIVE"))
+      .filter((service): service is NonNullable<typeof service> => Boolean(service));
+  }, [db]);
+
   return (
-    <section className="py-24 bg-gray-50">
-      <div className="max-w-7xl mx-auto px-5 md:px-8">
-
-        <div className="flex flex-col md:flex-row md:items-end justify-between gap-5 mb-12">
-
-          <div>
-            <p className="text-blue-700 font-semibold text-sm">
-              WHAT WE OFFER
+    <section className="border-y border-line bg-surface py-16 sm:py-20">
+      <div className="container-page">
+        <div className="flex flex-col gap-5 sm:flex-row sm:items-end sm:justify-between">
+          <div className="max-w-xl">
+            <p className="eyebrow flex items-center gap-2 text-brand">
+              <span className="h-px w-6 bg-brand" aria-hidden />
+              What we offer
             </p>
-
-            <h2 className="text-3xl md:text-4xl font-bold text-gray-900 mt-3">
-              Explore Our Services
+            <h2 className="mt-3 text-3xl font-bold leading-tight text-ink sm:text-4xl">
+              Six ways to make home feel lighter
             </h2>
-
-            <p className="text-gray-500 mt-3 max-w-xl">
-              Find reliable professionals for all your home service needs.
+            <p className="mt-3 text-sm leading-relaxed text-muted sm:text-base">
+              Every service is priced upfront, scheduled around you and backed by a vetted local professional.
             </p>
           </div>
-
           <Link
             href="/services"
-            className="inline-flex items-center gap-2 text-blue-700 font-semibold hover:gap-3 transition-all"
+            className="group inline-flex w-fit items-center gap-2 text-sm font-bold text-brand transition hover:text-brand-strong"
           >
-            View All Services
-            <ArrowRight size={18} />
+            View all 8 categories
+            <ArrowRight className="size-4 transition-transform group-hover:translate-x-1" aria-hidden />
           </Link>
-
         </div>
 
-        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-6">
-          {services.map((service) => (
-            <ServiceCard
-              key={service.title}
-              {...service}
-            />
-          ))}
+        <div className="mt-9 grid gap-5 sm:grid-cols-2 lg:grid-cols-3">
+          {db
+            ? items.map((service, index) => {
+                const category = db.categories.find((c) => c.id === service.categoryId);
+                const provider = db.users.find((u) => u.id === service.providerId);
+                return (
+                  <Link
+                    key={service.id}
+                    href={`/services/${service.id}`}
+                    className="group animate-rise flex flex-col overflow-hidden rounded-2xl border border-line bg-canvas transition-all duration-300 hover:-translate-y-1 hover:border-brand/30 hover:bg-surface hover:shadow-pop"
+                    style={{ animationDelay: `${index * 55}ms` }}
+                  >
+                    <div className="relative aspect-[16/9] overflow-hidden bg-surface-2">
+                      <ServiceImage
+                        src={service.image}
+                        alt={service.title}
+                        fallbackSlug={category?.slug}
+                        className="size-full transition-transform duration-700 group-hover:scale-[1.045]"
+                      />
+                      <span className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-[#06142c]/72 px-2.5 py-1.5 text-[0.6875rem] font-semibold text-white backdrop-blur-md">
+                        <CategoryIcon slug={category?.slug ?? ""} className="size-3.5 text-blue-200" />
+                        {category?.name}
+                      </span>
+                    </div>
+                    <div className="flex flex-1 flex-col p-5">
+                      <div className="flex items-center gap-1.5 text-[0.6875rem] font-semibold text-muted">
+                        <BadgeCheck className="size-3.5 text-brand" aria-hidden />
+                        {provider?.businessName ?? provider?.name}
+                      </div>
+                      <h3 className="mt-2 text-lg font-bold leading-snug text-ink transition-colors group-hover:text-brand">
+                        {service.title}
+                      </h3>
+                      <div className="mt-3 flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-medium text-muted">
+                        <span className="inline-flex items-center gap-1 text-ink">
+                          <Star className="size-3.5 fill-accent text-accent" aria-hidden />
+                          <span className="nums font-bold">{provider?.rating?.toFixed(1)}</span>
+                        </span>
+                        <span className="inline-flex items-center gap-1">
+                          <Clock3 className="size-3.5 text-subtle" aria-hidden />
+                          {formatDuration(service.duration)}
+                        </span>
+                      </div>
+                      <div className="mt-5 flex items-center justify-between border-t border-dashed border-line pt-4">
+                        <p className="nums text-lg font-bold text-ink">{formatMoney(service.price)}</p>
+                        <span className="grid size-8 place-items-center rounded-full bg-brand-soft text-brand transition-all group-hover:bg-brand group-hover:text-on-brand">
+                          <ArrowUpRight className="size-4" aria-hidden />
+                        </span>
+                      </div>
+                    </div>
+                  </Link>
+                );
+              })
+            : Array.from({ length: 6 }).map((_, i) => (
+                <div key={i} className="overflow-hidden rounded-2xl border border-line bg-canvas">
+                  <Skeleton className="aspect-[16/9] rounded-none" />
+                  <div className="space-y-3 p-5">
+                    <Skeleton className="h-3 w-28" />
+                    <Skeleton className="h-5 w-3/4" />
+                    <Skeleton className="h-3 w-1/2" />
+                    <Skeleton className="mt-5 h-6 w-24" />
+                  </div>
+                </div>
+              ))}
         </div>
-
       </div>
     </section>
   );

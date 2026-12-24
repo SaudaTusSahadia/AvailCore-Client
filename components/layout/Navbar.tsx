@@ -1,95 +1,144 @@
 "use client";
+
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Menu, X } from "lucide-react";
-import { useState } from "react";
+import { usePathname } from "next/navigation";
+import { ArrowUpRight, LayoutDashboard, Menu, X } from "lucide-react";
+import clsx from "clsx";
+import { Logo } from "@/components/ui/Logo";
+import { ThemeToggle } from "@/components/ui/ThemeToggle";
+import { buttonStyles } from "@/components/ui/Button";
+import { useAuth } from "@/context/AuthContext";
+
+const navLinks = [
+  { name: "Home", href: "/" },
+  { name: "Services", href: "/services" },
+  { name: "About", href: "/about" },
+];
 
 export default function Navbar() {
-  const [isOpen, setIsOpen] = useState(false);
+  const [open, setOpen] = useState(false);
+  const pathname = usePathname();
+  const { user, ready } = useAuth();
 
-  const navLinks = [
-    { name: "Home", href: "/" },
-    { name: "Services", href: "/services" },
-    { name: "About", href: "/about" },
-  ];
+  useEffect(() => {
+    setOpen(false);
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (event.key === "Escape") setOpen(false);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open]);
+
+  const isActive = (href: string) =>
+    href === "/" ? pathname === "/" : pathname === href || pathname.startsWith(`${href}/`);
 
   return (
-    <header className="sticky top-0 z-50 bg-white border-b border-gray-100">
-      <nav className="max-w-7xl mx-auto px-5 md:px-8 h-20 flex items-center justify-between">
+    <header className="sticky top-0 z-50 border-b border-line/80 bg-canvas/85 backdrop-blur-xl">
+      <nav className="container-page flex h-16 items-center justify-between gap-4 sm:h-[4.5rem]" aria-label="Main">
+        <Logo />
 
-        {/* Logo */}
-        <Link href="/" className="text-2xl font-bold text-blue-700">
-          AvailCore<span className="text-blue-400">.</span>
-        </Link>
-
-        {/* Desktop Navigation */}
-        <div className="hidden md:flex items-center gap-8">
+        <div className="hidden items-center gap-1 md:flex">
           {navLinks.map((link) => (
             <Link
-              key={link.name}
+              key={link.href}
               href={link.href}
-              className="text-gray-600 hover:text-blue-700 font-medium transition"
+              aria-current={isActive(link.href) ? "page" : undefined}
+              className={clsx(
+                "relative rounded-full px-4 py-2 text-sm font-semibold transition-colors",
+                isActive(link.href) ? "text-ink" : "text-muted hover:text-ink",
+              )}
             >
               {link.name}
+              {isActive(link.href) ? (
+                <span className="absolute inset-x-4 -bottom-[3px] h-[2px] rounded-full bg-brand" aria-hidden />
+              ) : null}
             </Link>
           ))}
         </div>
 
-        {/* Auth Buttons */}
-        <div className="hidden md:flex items-center gap-3">
-          <Link
-            href="/login"
-            className="px-5 py-2 text-gray-700 font-medium hover:text-blue-700"
-          >
-            Login
-          </Link>
-
-          <Link
-            href="/register"
-            className="px-5 py-2.5 bg-blue-700 text-white rounded-lg hover:bg-blue-800 transition"
-          >
-            Get Started
-          </Link>
+        <div className="hidden items-center gap-2.5 md:flex">
+          <ThemeToggle />
+          {ready && user ? (
+            <Link href="/dashboard" className={buttonStyles({ size: "sm", className: "h-10 px-4" })}>
+              <LayoutDashboard className="size-4" aria-hidden />
+              Dashboard
+            </Link>
+          ) : (
+            <>
+              <Link
+                href="/login"
+                className="rounded-full px-4 py-2 text-sm font-semibold text-ink transition hover:text-brand"
+              >
+                Log in
+              </Link>
+              <Link href="/register" className={buttonStyles({ size: "sm", className: "h-10 px-4" })}>
+                Get started
+                <ArrowUpRight className="size-4" aria-hidden />
+              </Link>
+            </>
+          )}
         </div>
 
-        {/* Mobile Menu Button */}
-        <button
-          onClick={() => setIsOpen(!isOpen)}
-          className="md:hidden text-gray-700"
-          aria-label="Toggle navigation"
-        >
-          {isOpen ? <X size={25} /> : <Menu size={25} />}
-        </button>
+        <div className="flex items-center gap-2 md:hidden">
+          <ThemeToggle />
+          <button
+            type="button"
+            onClick={() => setOpen((value) => !value)}
+            className="grid size-9 place-items-center rounded-full border border-line bg-surface text-ink"
+            aria-label={open ? "Close navigation" : "Open navigation"}
+            aria-expanded={open}
+            aria-controls="mobile-nav"
+          >
+            {open ? <X className="size-4.5" aria-hidden /> : <Menu className="size-4.5" aria-hidden />}
+          </button>
+        </div>
       </nav>
 
-      {/* Mobile Navigation */}
-      {isOpen && (
-        <div className="md:hidden px-5 pb-5 border-t border-gray-100">
-          {navLinks.map((link) => (
-            <Link
-              key={link.name}
-              href={link.href}
-              onClick={() => setIsOpen(false)}
-              className="block py-3 text-gray-600 hover:text-blue-700"
-            >
-              {link.name}
-            </Link>
-          ))}
-
-          <Link
-            href="/login"
-            className="block py-3 text-gray-600"
-          >
-            Login
-          </Link>
-
-          <Link
-            href="/register"
-            className="block py-3 text-blue-700 font-semibold"
-          >
-            Get Started
-          </Link>
+      {open ? (
+        <div id="mobile-nav" className="animate-fade border-t border-line bg-surface shadow-pop md:hidden">
+          <div className="container-page space-y-1 py-4">
+            {navLinks.map((link) => (
+              <Link
+                key={link.href}
+                href={link.href}
+                onClick={() => setOpen(false)}
+                className={clsx(
+                  "flex items-center justify-between rounded-xl px-3.5 py-3 text-[0.9375rem] font-semibold transition",
+                  isActive(link.href) ? "bg-brand-soft text-brand-strong" : "text-ink hover:bg-surface-2",
+                )}
+              >
+                {link.name}
+                <ArrowUpRight className="size-4 text-subtle" aria-hidden />
+              </Link>
+            ))}
+            <div className="dashed-rule my-3" />
+            {ready && user ? (
+              <Link href="/dashboard" onClick={() => setOpen(false)} className={buttonStyles({ className: "w-full" })}>
+                <LayoutDashboard className="size-4" aria-hidden />
+                Open dashboard
+              </Link>
+            ) : (
+              <div className="grid grid-cols-2 gap-2.5">
+                <Link
+                  href="/login"
+                  onClick={() => setOpen(false)}
+                  className={buttonStyles({ variant: "outline", className: "w-full" })}
+                >
+                  Log in
+                </Link>
+                <Link href="/register" onClick={() => setOpen(false)} className={buttonStyles({ className: "w-full" })}>
+                  Get started
+                </Link>
+              </div>
+            )}
+          </div>
         </div>
-      )}
+      ) : null}
     </header>
   );
 }

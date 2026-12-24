@@ -1,59 +1,81 @@
-
 import Link from "next/link";
-import { ArrowUpRight } from "lucide-react";
+import { ArrowUpRight, BadgeCheck, Clock3, MapPin, Star } from "lucide-react";
+import type { Category, Service, User } from "@/types";
+import { formatDuration, formatMoney } from "@/lib/format";
+import { CategoryIcon } from "@/components/shared/CategoryIcon";
+import { ServiceImage } from "@/components/shared/ServiceImage";
 
-type ServiceCardProps = {
-  title: string;
-  description: string;
-  price: number;
-  category: string;
-  icon: string;
-};
-
-export default function ServiceCard({
-  title,
-  description,
-  price,
+export function ServiceCard({
+  service,
   category,
-  icon,
-}: ServiceCardProps) {
-  return (
-    <div className="bg-white border border-gray-100 rounded-2xl p-6 hover:shadow-lg transition group">
+  provider,
+}: {
+  service: Service;
+  category?: Category;
+  provider?: User;
+}) {
+  const rating = provider?.rating ?? 4.8;
+  const areaLabel = service.areas.length > 1 ? `${service.areas[0]} +${service.areas.length - 1}` : service.areas[0];
 
-      <div className="w-14 h-14 bg-blue-50 rounded-xl flex items-center justify-center text-3xl">
-        {icon}
+  return (
+    <Link
+      href={`/services/${service.id}`}
+      className="group surface-card flex h-full flex-col overflow-hidden transition-all duration-300 hover:-translate-y-1 hover:border-brand/30 hover:shadow-pop"
+    >
+      <div className="relative aspect-[16/10] overflow-hidden bg-surface-2">
+        <ServiceImage
+          src={service.image}
+          alt={service.title}
+          fallbackSlug={category?.slug}
+          className="size-full transition-transform duration-700 ease-out group-hover:scale-[1.045]"
+        />
+        <div className="absolute inset-0 bg-gradient-to-t from-[#06142c]/55 via-transparent to-transparent opacity-80" />
+        <span className="absolute left-3 top-3 inline-flex items-center gap-1.5 rounded-full bg-[#06142c]/72 px-2.5 py-1.5 text-[0.6875rem] font-semibold text-white backdrop-blur-md">
+          <CategoryIcon slug={category?.slug ?? ""} className="size-3.5 text-blue-200" />
+          {category?.name ?? "Home service"}
+        </span>
+        <span className="absolute bottom-3 right-3 rounded-full bg-surface/95 px-3 py-1.5 text-xs font-bold text-ink shadow-sm backdrop-blur">
+          {formatMoney(service.price)}
+        </span>
       </div>
 
-      <p className="text-sm text-blue-700 font-semibold mt-5">
-        {category}
-      </p>
-
-      <h3 className="text-xl font-bold text-gray-900 mt-2">
-        {title}
-      </h3>
-
-      <p className="text-gray-500 text-sm mt-3 leading-relaxed">
-        {description}
-      </p>
-
-      <div className="flex items-center justify-between mt-6 pt-5 border-t border-gray-100">
-
-        <div>
-          <p className="text-xs text-gray-400">Starting from</p>
-          <p className="text-lg font-bold text-gray-900">
-            ৳{price}
-          </p>
+      <div className="flex flex-1 flex-col p-4 sm:p-5">
+        <div className="flex items-center gap-1.5 text-[0.6875rem] font-semibold text-muted">
+          <BadgeCheck className="size-3.5 text-brand" aria-hidden />
+          <span className="truncate">{provider?.businessName ?? provider?.name ?? "Verified provider"}</span>
         </div>
 
-        <Link
-          href="/services"
-          className="w-10 h-10 rounded-full bg-blue-50 text-blue-700 flex items-center justify-center group-hover:bg-blue-700 group-hover:text-white transition"
-          aria-label={`Explore ${title}`}
-        >
-          <ArrowUpRight size={20} />
-        </Link>
+        <h3 className="mt-2 text-[1.0625rem] font-bold leading-snug text-ink transition-colors group-hover:text-brand sm:text-lg">
+          {service.title}
+        </h3>
+        <p className="mt-1.5 line-clamp-2 text-[0.8125rem] leading-relaxed text-muted">{service.description}</p>
 
+        <div className="mt-4 flex flex-wrap items-center gap-x-3.5 gap-y-1.5 text-[0.75rem] font-medium text-muted">
+          <span className="inline-flex items-center gap-1 text-ink">
+            <Star className="size-3.5 fill-accent text-accent" aria-hidden />
+            <span className="nums font-bold">{rating.toFixed(1)}</span>
+            <span className="font-normal text-subtle">({provider?.jobsDone ?? 120})</span>
+          </span>
+          <span className="inline-flex items-center gap-1">
+            <Clock3 className="size-3.5 text-subtle" aria-hidden />
+            {formatDuration(service.duration)}
+          </span>
+          <span className="inline-flex min-w-0 items-center gap-1">
+            <MapPin className="size-3.5 shrink-0 text-subtle" aria-hidden />
+            <span className="truncate">{areaLabel}</span>
+          </span>
+        </div>
+
+        <div className="mt-auto flex items-center justify-between gap-3 pt-5">
+          <div>
+            <p className="text-[0.6875rem] font-medium uppercase tracking-wider text-subtle">Starting from</p>
+            <p className="nums mt-0.5 text-lg font-bold text-ink">{formatMoney(service.price)}</p>
+          </div>
+          <span className="grid size-10 place-items-center rounded-full bg-brand-soft text-brand transition-all duration-300 group-hover:bg-brand group-hover:text-on-brand">
+            <ArrowUpRight className="size-4.5" aria-hidden />
+          </span>
+        </div>
       </div>
-    </div>
+    </Link>
   );
 }
