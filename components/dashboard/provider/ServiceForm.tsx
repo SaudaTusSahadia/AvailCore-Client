@@ -27,6 +27,7 @@ import { createService, updateService } from "@/lib/db";
 import { formatDuration, formatMoney } from "@/lib/format";
 import type { Service, ServiceInput } from "@/types";
 import { CategoryIcon } from "@/components/shared/CategoryIcon";
+import { ImageUploader } from "@/components/shared/ImageUploader";
 import { ServiceImage } from "@/components/shared/ServiceImage";
 import { Button, buttonStyles } from "@/components/ui/Button";
 import { Field, Input, Select, Textarea } from "@/components/ui/Input";
@@ -151,6 +152,7 @@ export function ServiceForm({ mode, serviceId }: { mode: "create" | "edit"; serv
   const { user } = useAuth();
   const { db, ready, error, retry } = useData();
   const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [imageFailed, setImageFailed] = useState(false);
 
   const existing = useMemo(
@@ -461,12 +463,22 @@ export function ServiceForm({ mode, serviceId }: { mode: "create" | "edit"; serv
             </div>
 
             <div className="mt-5 space-y-4">
+              <ImageUploader
+                disabled={saving}
+                onBusyChange={setUploading}
+                label="Upload photo"
+                onUploaded={(url) => {
+                  setImageFailed(false);
+                  setValue("image", url, { shouldDirty: true, shouldValidate: true });
+                }}
+              />
+
               <Field
                 label="Photo URL"
                 htmlFor="service-image"
                 optional
                 error={errors.image?.message}
-                hint="Leave blank to use the category's cover photo. A wide photo (16:9) looks best."
+                hint="Upload a photo above or paste a link. Leave blank to use the category's cover photo. A wide photo (16:9) looks best."
               >
                 <div className="flex flex-col gap-2 sm:flex-row">
                   <Input
@@ -561,9 +573,9 @@ export function ServiceForm({ mode, serviceId }: { mode: "create" | "edit"; serv
               >
                 Cancel
               </Link>
-              <Button type="submit" size="lg" loading={saving} disabled={saving}>
+              <Button type="submit" size="lg" loading={saving} disabled={saving || uploading}>
                 <Save className="size-4" aria-hidden />
-                {saving ? "Saving…" : mode === "create" ? "Publish service" : "Save changes"}
+                {uploading ? "Uploading photo…" : saving ? "Saving…" : mode === "create" ? "Publish service" : "Save changes"}
               </Button>
             </div>
           </div>

@@ -9,6 +9,7 @@ import { BadgeCheck, CircleUserRound, Info, MapPin, Save, ShieldAlert } from "lu
 import { useAuth } from "@/context/AuthContext";
 import { updateAccountProfile } from "@/lib/db";
 import { formatDate } from "@/lib/format";
+import { ImageUploader } from "@/components/shared/ImageUploader";
 import { Avatar } from "@/components/ui/Avatar";
 import { Badge, RoleBadge } from "@/components/ui/Badge";
 import { Button } from "@/components/ui/Button";
@@ -56,6 +57,7 @@ type ProfileValues = { name: string; phone: string; address: string; image: stri
 export function ProfileForm() {
   const { user } = useAuth();
   const [saving, setSaving] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [imageFailed, setImageFailed] = useState(false);
   const readOnly = Boolean(user?.readOnly);
 
@@ -66,6 +68,7 @@ export function ProfileForm() {
     handleSubmit,
     reset,
     watch,
+    setValue,
     setError,
     formState: { errors, isDirty },
   } = useForm<ProfileValues>({
@@ -207,12 +210,23 @@ export function ProfileForm() {
               />
             </Field>
 
+            <ImageUploader
+              disabled={readOnly || saving}
+              onBusyChange={setUploading}
+              label="Upload photo"
+              hint="Square photo works best. JPG, PNG, WebP, GIF or AVIF up to 5 MB. Hosted on ImgBB."
+              onUploaded={(url) => {
+                setImageFailed(false);
+                setValue("image", url, { shouldDirty: true, shouldValidate: true });
+              }}
+            />
+
             <Field
               label="Profile photo URL"
               htmlFor="profile-image"
               optional
               error={errors.image?.message}
-              hint="Paste a link to a square photo. Leave blank to use your initials."
+              hint="Upload a photo above or paste a link to a square photo. Leave blank to use your initials."
             >
               <Input
                 id="profile-image"
@@ -240,9 +254,9 @@ export function ProfileForm() {
                 >
                   Discard
                 </Button>
-                <Button type="submit" loading={saving} disabled={!isDirty || readOnly}>
+                <Button type="submit" loading={saving} disabled={!isDirty || readOnly || uploading}>
                   <Save className="size-4" aria-hidden />
-                  {saving ? "Saving…" : "Save changes"}
+                  {uploading ? "Uploading photo…" : saving ? "Saving…" : "Save changes"}
                 </Button>
               </div>
             </div>
