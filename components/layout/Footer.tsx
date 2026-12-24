@@ -6,13 +6,17 @@ import { Logo } from "@/components/ui/Logo";
 const quickLinks = [
   { label: "Home", href: "/" },
   { label: "Browse services", href: "/services" },
+  { label: "How it works", href: "/how-it-works" },
+  { label: "Why AvailCore", href: "/why-seatnest" },
   { label: "About AvailCore", href: "/about" },
 ];
 
 const providerLinks = [
   { label: "Join as a provider", href: "/register" },
   { label: "Provider login", href: "/login" },
-  { label: "Help centre", href: "/about#faq" },
+  { label: "Help centre", href: "/contact" },
+  { label: "Terms of Service", href: "/terms" },
+  { label: "Privacy Policy", href: "/privacy" },
 ];
 
 export default function Footer() {
@@ -79,26 +83,42 @@ export default function Footer() {
             <ul className="mt-4 space-y-3 text-sm">
               <li className="flex items-start gap-2.5">
                 <Mail className="mt-0.5 size-4 shrink-0 text-blue-300" aria-hidden />
-                <span>support@availcore.com</span>
+                <a href="mailto:support@availcore.com" className="transition hover:text-white">
+                  support@availcore.com
+                </a>
               </li>
               <li className="flex items-start gap-2.5">
                 <MapPin className="mt-0.5 size-4 shrink-0 text-blue-300" aria-hidden />
                 <span>Gulshan Avenue, Dhaka 1212, Bangladesh</span>
               </li>
             </ul>
-            <Link
-              href="/services"
-              className="mt-5 inline-flex items-center gap-1.5 text-sm font-semibold text-white transition hover:text-blue-200"
-            >
-              Book a service
-              <ArrowUpRight className="size-4" aria-hidden />
-            </Link>
+            <div className="mt-5 flex flex-wrap gap-x-4 gap-y-2 text-sm font-semibold text-white">
+              <Link href="/services" className="inline-flex items-center gap-1.5 transition hover:text-blue-200">
+                Book a service
+                <ArrowUpRight className="size-4" aria-hidden />
+              </Link>
+              <Link href="/contact" className="inline-flex items-center gap-1.5 transition hover:text-blue-200">
+                Contact us
+                <ArrowUpRight className="size-4" aria-hidden />
+              </Link>
+            </div>
           </div>
         </div>
 
         <div className="mt-11 flex flex-col gap-3 border-t border-white/10 pt-6 text-xs text-blue-100/50 sm:flex-row sm:items-center sm:justify-between">
           <p>© 2026 AvailCore. All rights reserved.</p>
-          <p className="font-mono text-[0.6875rem] uppercase tracking-[0.14em]">Made for everyday homes in Dhaka</p>
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-2">
+            <Link href="/terms" className="transition hover:text-white">
+              Terms
+            </Link>
+            <Link href="/privacy" className="transition hover:text-white">
+              Privacy
+            </Link>
+            <Link href="/contact" className="transition hover:text-white">
+              Contact
+            </Link>
+            <span className="font-mono text-[0.6875rem] uppercase tracking-[0.14em]">Made for everyday homes in Dhaka</span>
+          </div>
         </div>
       </div>
     </footer>

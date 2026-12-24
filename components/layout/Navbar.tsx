@@ -13,8 +13,12 @@ import { useAuth } from "@/context/AuthContext";
 const navLinks = [
   { name: "Home", href: "/" },
   { name: "Services", href: "/services" },
+  { name: "How it works", href: "/how-it-works" },
+  { name: "Why AvailCore", href: "/why-seatnest" },
   { name: "About", href: "/about" },
 ];
+
+const mobileOnlyLinks = [{ name: "Contact", href: "/contact" }];
 
 export default function Navbar() {
   const [open, setOpen] = useState(false);
@@ -102,7 +106,7 @@ export default function Navbar() {
       {open ? (
         <div id="mobile-nav" className="animate-fade border-t border-line bg-surface shadow-pop md:hidden">
           <div className="container-page space-y-1 py-4">
-            {navLinks.map((link) => (
+            {[...navLinks, ...mobileOnlyLinks].map((link) => (
               <Link
                 key={link.href}
                 href={link.href}
