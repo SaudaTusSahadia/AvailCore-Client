@@ -17,7 +17,7 @@ export function ImageUploader({
   onBusyChange,
   disabled = false,
   label = "Upload image",
-  hint = "JPG, PNG, WebP, GIF or AVIF up to 5 MB. Hosted on ImgBB.",
+  hint = "JPG, PNG, WebP, GIF or AVIF up to 5 MB.",
 }: {
   onUploaded: (url: string) => void;
   onBusyChange?: (busy: boolean) => void;
@@ -54,7 +54,7 @@ export function ImageUploader({
     try {
       const result = await uploadsApi.uploadImage(file);
       onUploaded(result.displayUrl || result.url);
-      toast.success("Image uploaded.", { description: "The hosted ImgBB link has been added to the form." });
+      toast.success("Image uploaded.", { description: "The image link has been added to the form." });
     } catch (err) {
       const message = isApiNetworkError(err)
         ? "Could not reach the AvailCore server. Start the backend and try again."
@@ -96,7 +96,7 @@ export function ImageUploader({
             )}
           </span>
           <div className="min-w-0">
-            <p className="text-xs font-bold text-ink">{busy ? "Uploading to ImgBB…" : "Drag a photo here or choose a file"}</p>
+            <p className="text-xs font-bold text-ink">{busy ? "Uploading image…" : "Drag a photo here or choose a file"}</p>
             <p className="mt-0.5 text-[0.6875rem] leading-relaxed text-muted">{hint}</p>
           </div>
         </div>
