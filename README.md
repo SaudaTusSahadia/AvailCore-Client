@@ -1,36 +1,82 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# AvailCore — frontend
 
-## Getting Started
+AvailCore is a home-service booking marketplace for Bangladesh: customers discover and book vetted pros, providers manage requests, services and earnings, and admins keep the marketplace healthy. This folder contains the complete Next.js frontend.
 
-First, run the development server:
+## Run it
 
 ```bash
-npm run dev
+npm install
+npm run dev      # http://localhost:3000
 # or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+npm run build && npm run start
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+No backend is required to try the product. The UI runs on a **local-demo data layer** that mirrors the PRD's API behaviour inside the browser (see below).
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+## Demo accounts
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+| Role | Email | Password | Notes |
+| --- | --- | --- | --- |
+| Customer | `customer@availcore.com` | `Demo@1234` | Nusrat Jahan — bookings, payments, refunds |
+| Provider | `provider@availcore.com` | `Demo@1234` | Rafiq Hasan (Fixwell Home Services) — services, requests, earnings |
+| Admin (full) | `admin@availcore.com` | `Admin@1234` | All admin mutations enabled |
+| Admin (read-only) | `demo-admin@availcore.com` | `Demo@1234` | Every screen, all mutations disabled and rejected at the data layer |
+| 2FA account | `twofactor@availcore.com` | `Demo@1234` | TOTP secret `JBSWY3DPEHPK3PXP`; a demo authenticator code is shown on the verify screen |
+| Blocked account | `jahid@example.com` | `Demo@1234` | Shows the blocked-account flow |
+| Google demo | `google@availcore.com` | — | "Continue with Google" button runs the full navigation → callback → error-page flow |
 
-## Learn More
+The sign-in screen also has one-click demo buttons for each role. Every new registration is a **Customer**; admins can promote users later. Passwords and emails can be edited from **Dashboard → Profile** and **Security**.
 
-To learn more about Next.js, take a look at the following resources:
+Demo OTP codes (email verification, password reset) are shown in a "Demo inbox" card on the relevant screen and expire after 10 minutes.
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Local-demo data layer
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+- State lives in `localStorage` under `availcore.db.v1`; the session is `availcore.session.v1` plus the `availcore_session` cookie (read by `proxy.ts` and the auth pages).
+- The seed data, all business rules and every mutation live in `lib/seed.ts` and `lib/db.ts`: booking status flow `PENDING → ACCEPTED → PAID → COMPLETED` (with `REJECTED`/`CANCELLED` as terminal states), overlap protection for providers, payment verification only after a simulated webhook, 24-hour paid cancellation → refund `REQUESTED` → admin marks it done, blocked-user enforcement, and read-only rejection for the demo admin.
+- Tabs stay in sync through the `storage` event.
+- **Reset everything:** clear the site's localStorage (or run `localStorage.clear()` in the console) and reload. The seed database is recreated.
+- Auth route handlers under `app/api/v1/auth/*` remain as the API contract for a real backend. `NEXT_PUBLIC_API_URL` / `NEXT_PUBLIC_AUTH_URL` in `.env` point at the planned API.
 
-## Deploy on Vercel
+## Routes
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+- **Public:** `/`, `/services`, `/services/[id]`, `/about`, `/auth/error`, `/403`, not-found
+- **Auth:** `/login`, `/register`, `/verify-email`, `/verify-totp`, `/forgot-password`, `/verify-reset-otp`, `/reset-password`, `/auth/google/callback`
+- **Shared dashboard:** `/dashboard`, `/dashboard/profile`, `/dashboard/security`
+- **Customer:** `/dashboard/customer`, `bookings`, `bookings/[id]`, `payments`, `payment/checkout/[id]`, `payment/success`, `payment/fail`, `payment/cancel`
+- **Provider:** `/dashboard/provider`, `bookings`, `services`, `services/new`, `services/[id]`, `earnings`
+- **Admin:** `/dashboard/admin`, `users`, `services`, `bookings`, `payments`
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+`proxy.ts` protects `/dashboard/*` (redirecting to `/login?next=<relative path>`), bounces signed-in users away from auth pages, and only accepts single-slash relative `next` destinations. Role areas are enforced client-side: visiting another role's dashboard renders `/403`.
+
+## Design system
+
+- **Theme:** cobalt blue identity on a cool "paper" canvas in light mode and deep navy blueprint panels in dark mode. Theme is stored in `localStorage` (`availcore.theme`) and applied as `.dark` on `<html>` by an inline head script, so there is no flash. Toggle it from the navbar or dashboard header.
+- **Type:** Bricolage Grotesque (display), Manrope (body), IBM Plex Mono (labels, numbers, references) via `next/font`.
+- **Utilities:** blueprint grids, corner ticks, ruled dividers, `nums` tabular numerals and status/badge tones live in `app/globals.css`. Tokens are defined once and consumed through Tailwind's `@theme inline`.
+- **Components:** the UI kit in `components/ui` covers buttons, inputs/selects, cards, modals/confirm dialogs, badges, tabs, skeletons, empty and error states, and toasts (Sonner). Charts use Recharts.
+- **States:** every data view has a loading skeleton, an empty state with a next action, and an error state with retry. Forms use React Hook Form + Zod with errors under the fields and disabled submits while sending. Destructive actions always go through a confirmation dialog. Tables collapse into cards on mobile, and the dashboard sidebar becomes a drawer.
+- **Responsive:** verified down to a 360px viewport (350px content width) with no horizontal page overflow.
+
+## Project structure
+
+```
+app/            routes, layouts, API contract handlers, globals.css
+components/     ui kit, auth forms, public shell, dashboard screens (customer/provider/admin)
+context/        AuthContext (session, reset flow, 2FA pending state), DataContext (local db)
+lib/            db.ts (data layer + rules), seed.ts, format.ts, totp.ts, validation schemas, nav config
+types/          shared domain types
+proxy.ts        route guard
+public/images/  category imagery
+```
+
+## Tech stack
+
+Next.js 16.5.3 (App Router, `cacheComponents`, `partialPrefetching`), React 19, TypeScript, Tailwind CSS v4, React Hook Form, Zod, TanStack Query, Sonner, Recharts, lucide-react.
+
+## Images
+
+Category photos in `public/images/` are generic royalty-free home-service imagery used for the local demo.
+
+## Notes
+
+- No real payments, emails or Google OAuth calls happen here; all of those flows are simulated in the browser and labelled as such in the UI.
