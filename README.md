@@ -11,7 +11,9 @@ npm run dev      # http://localhost:3000
 npm run build && npm run start
 ```
 
-No backend is required to try the product. The UI runs on a **local-demo data layer** that mirrors the PRD's API behaviour inside the browser (see below).
+Create `.env` from `.env.example` (already present): `NEXT_PUBLIC_API_URL=http://localhost:5000/api/v1`, `NEXT_PUBLIC_AUTH_URL=http://localhost:5000`, optional `NEXT_PUBLIC_STRIPE_PUBLISHABLE_KEY`.
+
+Auth, image upload and checkout call the AvailCore API first and fall back to the **local-demo data layer** when the API is unreachable or Stripe/ImgBB keys are not set on the server. So the UI still works without a backend, but real email OTP, ImgBB uploads and Stripe PaymentIntents need `server` running with keys configured.
 
 ## Demo accounts
 
@@ -24,10 +26,13 @@ No backend is required to try the product. The UI runs on a **local-demo data la
 | 2FA account | `twofactor@availcore.com` | `Demo@1234` | TOTP secret `JBSWY3DPEHPK3PXP`; a demo authenticator code is shown on the verify screen |
 | Blocked account | `jahid@example.com` | `Demo@1234` | Shows the blocked-account flow |
 | Google demo | `google@availcore.com` | — | "Continue with Google" button runs the full navigation → callback → error-page flow |
+| Seeded Admin | `sauda.cse8.bu@gmail.com` | `As1234567890` | Full admin |
+| Seeded Provider | `sauda.cse8th.bu@gmail.com` | `As1234567890` | Sauda Home Services |
+| Seeded Customer | `saudatussahadia@gmail.com` | `As1234567890` | Customer workspace |
 
 The sign-in screen also has one-click demo buttons for each role. Every new registration is a **Customer**; admins can promote users later. Passwords and emails can be edited from **Dashboard → Profile** and **Security**.
 
-Demo OTP codes (email verification, password reset) are shown in a "Demo inbox" card on the relevant screen and expire after 10 minutes.
+When SMTP is configured on the server, verification and password-reset codes are emailed using branded templates. If email delivery is unavailable in non-production, the code is shown in a "Development fallback code" card on the relevant screen. Codes expire after 10 minutes.
 
 ## Local-demo data layer
 
@@ -35,11 +40,14 @@ Demo OTP codes (email verification, password reset) are shown in a "Demo inbox" 
 - The seed data, all business rules and every mutation live in `lib/seed.ts` and `lib/db.ts`: booking status flow `PENDING → ACCEPTED → PAID → COMPLETED` (with `REJECTED`/`CANCELLED` as terminal states), overlap protection for providers, payment verification only after a simulated webhook, 24-hour paid cancellation → refund `REQUESTED` → admin marks it done, blocked-user enforcement, and read-only rejection for the demo admin.
 - Tabs stay in sync through the `storage` event.
 - **Reset everything:** clear the site's localStorage (or run `localStorage.clear()` in the console) and reload. The seed database is recreated.
-- Auth route handlers under `app/api/v1/auth/*` remain as the API contract for a real backend. `NEXT_PUBLIC_API_URL` / `NEXT_PUBLIC_AUTH_URL` in `.env` point at the planned API.
+- `lib/api.ts` is the typed API client for auth, uploads and Stripe PaymentIntents. Auth forms sync API users into the local workspace (`syncRemoteUser`) so dashboards render immediately.
+- Provider service photos and profile photos support drag-and-drop upload through `POST /uploads/image` (ImgBB), while keeping the URL field as a fallback.
+- Checkout calls `POST /payments/create-intent`, renders the Stripe Payment Element and verifies the result with `POST /payments/confirm-intent`. If Stripe is not configured (503) or the API is offline, the labelled local sandbox card form is used.
+- Auth route handlers under `app/api/v1/auth/*` remain as the local API contract. `NEXT_PUBLIC_API_URL` / `NEXT_PUBLIC_AUTH_URL` in `.env` point at the Express server.
 
 ## Routes
 
-- **Public:** `/`, `/services`, `/services/[id]`, `/about`, `/auth/error`, `/403`, not-found
+- **Public:** `/`, `/services`, `/services/[id]`, `/why-seatnest`, `/how-it-works`, `/about`, `/terms`, `/privacy`, `/contact`, `/auth/error`, `/403`, not-found
 - **Auth:** `/login`, `/register`, `/verify-email`, `/verify-totp`, `/forgot-password`, `/verify-reset-otp`, `/reset-password`, `/auth/google/callback`
 - **Shared dashboard:** `/dashboard`, `/dashboard/profile`, `/dashboard/security`
 - **Customer:** `/dashboard/customer`, `bookings`, `bookings/[id]`, `payments`, `payment/checkout/[id]`, `payment/success`, `payment/fail`, `payment/cancel`
@@ -63,7 +71,7 @@ Demo OTP codes (email verification, password reset) are shown in a "Demo inbox" 
 app/            routes, layouts, API contract handlers, globals.css
 components/     ui kit, auth forms, public shell, dashboard screens (customer/provider/admin)
 context/        AuthContext (session, reset flow, 2FA pending state), DataContext (local db)
-lib/            db.ts (data layer + rules), seed.ts, format.ts, totp.ts, validation schemas, nav config
+lib/            api.ts (API client), db.ts (data layer + rules + remote sync), seed.ts, format.ts, totp.ts, validation schemas, nav config
 types/          shared domain types
 proxy.ts        route guard
 public/images/  category imagery
@@ -71,7 +79,7 @@ public/images/  category imagery
 
 ## Tech stack
 
-Next.js 16.5.3 (App Router, `cacheComponents`, `partialPrefetching`), React 19, TypeScript, Tailwind CSS v4, React Hook Form, Zod, TanStack Query, Sonner, Recharts, lucide-react.
+Next.js 16.5.3 (App Router, `cacheComponents`, `partialPrefetching`), React 19, TypeScript, Tailwind CSS v4, React Hook Form, Zod, TanStack Query, Sonner, Recharts, lucide-react, `@stripe/stripe-js`, `@stripe/react-stripe-js`.
 
 ## Images
 
@@ -79,4 +87,4 @@ Category photos in `public/images/` are generic royalty-free home-service imager
 
 ## Notes
 
-- No real payments, emails or Google OAuth calls happen here; all of those flows are simulated in the browser and labelled as such in the UI.
+- Real Stripe PaymentIntents, ImgBB uploads and SMTP email require keys in `server/.env`. Without them, payments, uploads and email codes fall back to clearly labelled local/demo behaviour. Google sign-in remains a demo flow.
