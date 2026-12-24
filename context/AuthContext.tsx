@@ -22,7 +22,7 @@ import {
   verifyLoginTotp,
   type LoginResult,
 } from "@/lib/db";
-import { authApi, isApiNetworkError } from "@/lib/api";
+import { authApi, clearAccessToken, isApiNetworkError } from "@/lib/api";
 import type { Role, User } from "@/types";
 
 const PENDING_KEY = "availcore.pending2fa";
@@ -216,6 +216,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const logout = useCallback(() => {
     void authApi.logout().catch(() => undefined);
+    clearAccessToken();
     clearSession();
     clearPendingTwoFactor();
     setSession(null);

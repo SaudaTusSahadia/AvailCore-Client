@@ -5,6 +5,35 @@ export const API_BASE_URL = (
   process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:5000/api/v1"
 ).replace(/\/+$/, "");
 
+const ACCESS_TOKEN_KEY = "availcore.access_token.v1";
+
+export function getAccessToken(): string | null {
+  if (typeof window === "undefined") return null;
+  try {
+    return window.localStorage.getItem(ACCESS_TOKEN_KEY);
+  } catch {
+    return null;
+  }
+}
+
+export function setAccessToken(token: string | undefined) {
+  if (typeof window === "undefined" || !token) return;
+  try {
+    window.localStorage.setItem(ACCESS_TOKEN_KEY, token);
+  } catch {
+    // Ignore storage errors; cookie auth remains active when allowed.
+  }
+}
+
+export function clearAccessToken() {
+  if (typeof window === "undefined") return;
+  try {
+    window.localStorage.removeItem(ACCESS_TOKEN_KEY);
+  } catch {
+    // Ignore.
+  }
+}
+
 export class ApiError extends Error {
   status: number;
   errorSources: Array<{ path?: string; message: string }>;
@@ -48,6 +77,10 @@ type RequestOptions = {
 export async function apiRequest<T>(path: string, options: RequestOptions = {}): Promise<T> {
   const url = `${API_BASE_URL}${path.startsWith("/") ? path : `/${path}`}`;
   const headers: Record<string, string> = { Accept: "application/json" };
+  const token = getAccessToken();
+  if (token) {
+    headers.Authorization = `Bearer ${token}`;
+  }
   let body: BodyInit | undefined;
 
   if (options.formData) {
@@ -94,9 +127,9 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
 /* -------------------------------------------------------------------------- */
 
 export type ApiLoginResult =
-  | { status: "ok"; user: User }
+  | { status: "ok"; user: User; accessToken?: string }
   | { status: "two-factor"; user: User; pendingToken: string; expiresAt: string }
-  | { status: "unverified"; user: User; code: string; delivered?: boolean };
+  | { status: "unverified"; user: User; code: string; delivered?: boolean; accessToken?: string };
 
 export type ApiOtpResult = { code: string; delivered: boolean };
 export type ApiForgotResult = { code?: string; delivered: boolean };
@@ -108,11 +141,13 @@ export const authApi = {
       body: input,
     });
   },
-  verifyEmail(email: string, code: string) {
-    return apiRequest<{ user: User }>("/auth/verify-email", {
+  async verifyEmail(email: string, code: string) {
+    const res = await apiRequest<{ user: User; accessToken?: string }>("/auth/verify-email", {
       method: "POST",
       body: { email, code },
     });
+    setAccessToken(res.accessToken);
+    return res;
   },
   resendOtp(email: string) {
     return apiRequest<ApiOtpResult>("/auth/resend-otp", {
@@ -120,23 +155,29 @@ export const authApi = {
       body: { email },
     });
   },
-  login(email: string, password: string) {
-    return apiRequest<ApiLoginResult>("/auth/login", {
+  async login(email: string, password: string) {
+    const res = await apiRequest<ApiLoginResult>("/auth/login", {
       method: "POST",
       body: { email, password },
     });
+    if ("accessToken" in res) setAccessToken(res.accessToken);
+    return res;
   },
-  demoLogin(role: Role) {
-    return apiRequest<{ status: "ok"; user: User }>("/auth/demo-login", {
+  async demoLogin(role: Role) {
+    const res = await apiRequest<{ status: "ok"; user: User; accessToken?: string }>("/auth/demo-login", {
       method: "POST",
       body: { role },
     });
+    setAccessToken(res.accessToken);
+    return res;
   },
-  verifyTotp(code: string, pendingToken: string) {
-    return apiRequest<{ status: "ok"; user: User }>("/auth/verify-totp", {
+  async verifyTotp(code: string, pendingToken: string) {
+    const res = await apiRequest<{ status: "ok"; user: User; accessToken?: string }>("/auth/verify-totp", {
       method: "POST",
       body: { code, pendingToken },
     });
+    setAccessToken(res.accessToken);
+    return res;
   },
   forgotPassword(email: string) {
     return apiRequest<ApiForgotResult>("/auth/forgot-password", {
@@ -157,6 +198,7 @@ export const authApi = {
     });
   },
   logout() {
+    clearAccessToken();
     return apiRequest<{ success: boolean }>("/auth/logout", { method: "POST", body: {} });
   },
   me() {
