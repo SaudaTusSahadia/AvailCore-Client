@@ -282,3 +282,41 @@ export const paymentsApi = {
     });
   },
 };
+
+/* -------------------------------------------------------------------------- */
+/*                                 USERS API                                  */
+/* -------------------------------------------------------------------------- */
+
+export type TotpSetupResponse = {
+  secret: string;
+  otpauthUrl: string;
+  issuer: string;
+  account: string;
+};
+
+export const usersApi = {
+  changePassword(currentPassword: string, newPassword: string) {
+    return apiRequest<{ success: boolean }>("/users/me/password", {
+      method: "PATCH",
+      body: { currentPassword, newPassword },
+    });
+  },
+  beginTotpSetup() {
+    return apiRequest<TotpSetupResponse>("/users/me/2fa/setup", {
+      method: "POST",
+      body: {},
+    });
+  },
+  confirmTotpSetup(code: string) {
+    return apiRequest<{ user: User }>("/users/me/2fa/confirm", {
+      method: "POST",
+      body: { code },
+    });
+  },
+  disableTotp(code: string) {
+    return apiRequest<{ user: User }>("/users/me/2fa/disable", {
+      method: "POST",
+      body: { code },
+    });
+  },
+};

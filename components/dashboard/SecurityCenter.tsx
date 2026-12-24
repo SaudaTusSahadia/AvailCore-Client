@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import QRCode from "qrcode";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -20,6 +21,7 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/context/AuthContext";
 import { useData } from "@/context/DataContext";
+import { isApiNetworkError, usersApi } from "@/lib/api";
 import {
   beginTotpSetup,
   changeAccountPassword,
@@ -75,7 +77,12 @@ function ChangePasswordCard({ userId, readOnly }: { userId: string; readOnly: bo
   const onSubmit = handleSubmit(async (values) => {
     setSubmitting(true);
     try {
-      changeAccountPassword(userId, values.currentPassword, values.newPassword);
+      try {
+        await usersApi.changePassword(values.currentPassword, values.newPassword);
+      } catch (apiError) {
+        if (!isApiNetworkError(apiError)) throw apiError;
+        changeAccountPassword(userId, values.currentPassword, values.newPassword);
+      }
       reset();
       toast.success("Password updated.", { description: "Use your new password the next time you sign in." });
     } catch (err) {
@@ -167,17 +174,23 @@ function ChangePasswordCard({ userId, readOnly }: { userId: string; readOnly: bo
 
 function TwoFactorCard({
   userId,
+  userEmail,
   enabled,
   currentSecret,
   readOnly,
 }: {
   userId: string;
+  userEmail: string;
   enabled: boolean;
   currentSecret: string;
   readOnly: boolean;
 }) {
+  const { adoptRemoteUser } = useAuth();
   const [setupOpen, setSetupOpen] = useState(false);
+  const [setupStarting, setSetupStarting] = useState(false);
   const [setupSecret, setSetupSecret] = useState("");
+  const [setupUri, setSetupUri] = useState("");
+  const [qrDataUrl, setQrDataUrl] = useState("");
   const [setupCode, setSetupCode] = useState("");
   const [setupError, setSetupError] = useState("");
   const [setupBusy, setSetupBusy] = useState(false);
@@ -187,15 +200,53 @@ function TwoFactorCard({
   const [disableBusy, setDisableBusy] = useState(false);
   const [copied, setCopied] = useState(false);
 
-  const openSetup = () => {
+  const otpUri =
+    setupUri ||
+    (setupSecret
+      ? `otpauth://totp/AvailCore:${encodeURIComponent(userEmail)}?secret=${setupSecret}&issuer=AvailCore`
+      : "");
+
+  useEffect(() => {
+    if (!otpUri) {
+      setQrDataUrl("");
+      return;
+    }
+    let cancelled = false;
+    QRCode.toDataURL(otpUri, { width: 200, margin: 2 })
+      .then((url) => {
+        if (!cancelled) setQrDataUrl(url);
+      })
+      .catch(() => {
+        if (!cancelled) setQrDataUrl("");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [otpUri]);
+
+  const openSetup = async () => {
+    if (setupStarting) return;
+    setSetupStarting(true);
     try {
-      const { secret } = beginTotpSetup(userId);
+      let secret = "";
+      let otpauthUrl = "";
+      try {
+        const remote = await usersApi.beginTotpSetup();
+        secret = remote.secret;
+        otpauthUrl = remote.otpauthUrl;
+      } catch (apiError) {
+        if (!isApiNetworkError(apiError)) throw apiError;
+        ({ secret } = beginTotpSetup(userId));
+      }
       setSetupSecret(secret);
+      setSetupUri(otpauthUrl);
       setSetupCode("");
       setSetupError("");
       setSetupOpen(true);
     } catch (err) {
       toast.error(err instanceof Error ? err.message : "We couldn't start two-factor setup.");
+    } finally {
+      setSetupStarting(false);
     }
   };
 
@@ -203,6 +254,8 @@ function TwoFactorCard({
     if (setupBusy) return;
     setSetupOpen(false);
     setSetupSecret("");
+    setSetupUri("");
+    setQrDataUrl("");
     setSetupCode("");
     setSetupError("");
   };
@@ -215,13 +268,21 @@ function TwoFactorCard({
     setSetupBusy(true);
     setSetupError("");
     try {
-      await confirmTotpSetup(userId, setupCode);
+      try {
+        const { user } = await usersApi.confirmTotpSetup(setupCode);
+        adoptRemoteUser(user);
+      } catch (apiError) {
+        if (!isApiNetworkError(apiError)) throw apiError;
+        await confirmTotpSetup(userId, setupCode);
+      }
       toast.success("Two-factor authentication is on.", {
         description: "From now on, signing in asks for a code from your authenticator app.",
       });
       setSetupBusy(false);
       setSetupOpen(false);
       setSetupSecret("");
+      setSetupUri("");
+      setQrDataUrl("");
       setSetupCode("");
     } catch (err) {
       setSetupError(err instanceof Error ? err.message : "That code didn't match. Try again.");
@@ -243,7 +304,13 @@ function TwoFactorCard({
     setDisableBusy(true);
     setDisableError("");
     try {
-      await disableTotpForUser(userId, disableCode);
+      try {
+        const { user } = await usersApi.disableTotp(disableCode);
+        adoptRemoteUser(user);
+      } catch (apiError) {
+        if (!isApiNetworkError(apiError)) throw apiError;
+        await disableTotpForUser(userId, disableCode);
+      }
       toast.success("Two-factor authentication is off.", {
         description: "Signing in now only needs your email and password.",
       });
@@ -266,10 +333,6 @@ function TwoFactorCard({
       toast.info("Select the setup key and copy it manually.");
     }
   };
-
-  const otpUri = setupSecret
-    ? `otpauth://totp/AvailCore:${encodeURIComponent("account")}?secret=${setupSecret}&issuer=AvailCore`
-    : "";
 
   return (
     <section className="surface-card p-5 sm:p-6">
@@ -304,7 +367,7 @@ function TwoFactorCard({
             <p className="mt-1 text-xs leading-relaxed text-muted">
               {enabled
                 ? "When you sign in with your password, AvailCore asks for a 6-digit code from your authenticator app before opening a session. Turning it off takes effect immediately."
-                : "With 2FA on, your password alone isn't enough to sign in. You'll enter a 6-digit code from Google Authenticator, Authy or 1Password after your password."}
+                : "With 2FA on, your password alone isn't enough to sign in. You'll enter a 6-digit code from Google Authenticator, Microsoft Authenticator or Authy after your password."}
             </p>
           </div>
         </div>
@@ -340,9 +403,9 @@ function TwoFactorCard({
             Turn off 2FA
           </Button>
         ) : (
-          <Button onClick={openSetup} disabled={readOnly}>
+          <Button onClick={() => void openSetup()} loading={setupStarting} disabled={readOnly}>
             <ShieldCheck className="size-4" aria-hidden />
-            Set up 2FA
+            {setupStarting ? "Preparing…" : "Set up 2FA"}
           </Button>
         )}
       </div>
@@ -371,12 +434,24 @@ function TwoFactorCard({
               <span className="mr-1.5 inline-grid size-5 place-items-center rounded-full bg-brand text-[0.6875rem] font-bold text-on-brand">
                 1
               </span>
-              Add a setup key to your app
+              Scan QR code with your authenticator app
             </p>
             <p className="mt-1.5 text-xs leading-relaxed text-muted">
-              In your authenticator app choose <strong className="font-semibold text-ink">Enter a setup key</strong>,
-              pick a name like &ldquo;AvailCore&rdquo;, and paste this key. Time-based, 6 digits, 30 seconds.
+              Open <strong className="font-semibold text-ink">Google Authenticator</strong> or{" "}
+              <strong className="font-semibold text-ink">Microsoft Authenticator</strong>, tap{" "}
+              <strong className="font-semibold text-ink">+ / Scan QR code</strong>, or enter the setup key below manually.
             </p>
+            {qrDataUrl ? (
+              <div className="mt-3 flex justify-center rounded-2xl border border-line bg-white p-4">
+                <img
+                  src={qrDataUrl}
+                  alt="QR code for AvailCore two-factor authentication"
+                  width={200}
+                  height={200}
+                  className="size-44 rounded-lg sm:size-48"
+                />
+              </div>
+            ) : null}
             <div className="mt-3 flex items-center justify-between gap-3 rounded-xl border border-line bg-surface-2/60 px-3.5 py-3">
               <code className="break-all font-mono text-sm font-semibold tracking-[0.12em] text-ink">
                 {setupSecret}
@@ -569,6 +644,7 @@ export function SecurityCenter() {
         <ChangePasswordCard userId={user.id} readOnly={readOnly} />
         <TwoFactorCard
           userId={user.id}
+          userEmail={user.email}
           enabled={user.twoFactorEnabled}
           currentSecret={rawSecret}
           readOnly={readOnly}

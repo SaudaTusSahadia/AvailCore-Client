@@ -249,38 +249,6 @@ export function LoginForm() {
             </button>
           ))}
         </div>
-        <div className="mt-3 space-y-1 border-t border-dashed border-line pt-3 font-mono text-[0.625rem] leading-relaxed text-muted">
-          <p>
-            <span className="text-subtle">customer@availcore.com</span> · Demo@1234
-          </p>
-          <p>
-            <span className="text-subtle">provider@availcore.com</span> · Demo@1234
-          </p>
-          <p>
-            <span className="text-subtle">admin@availcore.com</span> · Admin@1234{" "}
-            <span className="font-sans font-semibold text-warning">(full access)</span>
-          </p>
-          <p>
-            <span className="text-subtle">twofactor@availcore.com</span> · Demo@1234{" "}
-            <span className="font-sans font-semibold text-brand">(2FA)</span>
-          </p>
-          <p className="border-t border-dashed border-line pt-2 text-[0.625rem] text-subtle">
-            Demo login buttons use backend env credentials. Password for all seeded accounts:{" "}
-            <span className="font-semibold text-muted">As1234567890</span>
-          </p>
-          <p>
-            <span className="text-subtle">availcore.admin@gmail.com</span>{" "}
-            <span className="font-sans font-semibold text-muted">(Admin)</span>
-          </p>
-          <p>
-            <span className="text-subtle">availcore.provider@gmail.com</span>{" "}
-            <span className="font-sans font-semibold text-muted">(Provider)</span>
-          </p>
-          <p>
-            <span className="text-subtle">availcore.customer@gmail.com</span>{" "}
-            <span className="font-sans font-semibold text-muted">(Customer)</span>
-          </p>
-        </div>
       </div>
     </AuthCard>
   );
