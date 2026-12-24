@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useForm } from "react-hook-form";
@@ -23,9 +23,12 @@ import {
   ShieldCheck,
   Sparkles,
 } from "lucide-react";
+import { loadStripe } from "@stripe/stripe-js";
+import { Elements, PaymentElement, useElements, useStripe } from "@stripe/react-stripe-js";
 import { useAuth } from "@/context/AuthContext";
 import { useData } from "@/context/DataContext";
-import { payForBooking } from "@/lib/db";
+import { applyRemotePaymentFailure, applyRemotePaymentSuccess, payForBooking } from "@/lib/db";
+import { ApiError, isApiNetworkError, paymentsApi, type StripeIntentResponse } from "@/lib/api";
 import { formatDate, formatDuration, formatMoney, formatTime } from "@/lib/format";
 import { ServiceImage } from "@/components/shared/ServiceImage";
 import { StatusBadge } from "@/components/ui/Badge";
@@ -89,6 +92,187 @@ function wait(ms: number) {
   });
 }
 
+function StripePaymentForm({
+  intent,
+  bookingId,
+  onSuccess,
+  onFailure,
+}: {
+  intent: StripeIntentResponse;
+  bookingId: string;
+  onSuccess: () => void;
+  onFailure: () => void;
+}) {
+  const stripe = useStripe();
+  const elements = useElements();
+  const [submitting, setSubmitting] = useState(false);
+  const [stage, setStage] = useState<"idle" | "confirming" | "verifying">("idle");
+  const [message, setMessage] = useState("");
+
+  const onSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!stripe || !elements || submitting) return;
+    setMessage("");
+    setSubmitting(true);
+    setStage("confirming");
+    try {
+      const { error: submitError, paymentIntent } = await stripe.confirmPayment({
+        elements,
+        confirmParams: {
+          return_url: `${window.location.origin}/dashboard/customer/payment/success?booking=${bookingId}`,
+        },
+        redirect: "if_required",
+      });
+
+      if (submitError) {
+        setMessage(submitError.message ?? "Your card could not be confirmed. Check the details and try again.");
+        setSubmitting(false);
+        setStage("idle");
+        return;
+      }
+
+      if (!paymentIntent) {
+        setMessage("Stripe did not return a payment result. Please try again.");
+        setSubmitting(false);
+        setStage("idle");
+        return;
+      }
+
+      setStage("verifying");
+      const verified = await paymentsApi.confirmIntent(paymentIntent.id, bookingId);
+
+      if (verified.outcome === "SUCCEEDED") {
+        applyRemotePaymentSuccess(bookingId, {
+          method: verified.payment.method,
+          stripeRef: verified.payment.stripeRef,
+          paidAt: verified.payment.paidAt,
+        });
+        onSuccess();
+        return;
+      }
+
+      if (verified.outcome === "FAILED") {
+        applyRemotePaymentFailure(bookingId);
+        onFailure();
+        return;
+      }
+
+      setMessage("Payment is still processing. Refresh this page in a moment to check the final status.");
+      setSubmitting(false);
+      setStage("idle");
+    } catch (err) {
+      const text = isApiNetworkError(err)
+        ? "Payment may have gone through, but we could not reach the server to verify it. Refresh in a moment before trying again."
+        : err instanceof ApiError
+          ? err.message
+          : "We couldn't verify the payment. Please try again.";
+      setMessage(text);
+      setSubmitting(false);
+      setStage("idle");
+    }
+  };
+
+  const busy = submitting;
+
+  return (
+    <form onSubmit={(event) => void onSubmit(event)} className="surface-card overflow-hidden" noValidate>
+      <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-4">
+        <div className="flex items-center gap-2.5">
+          <span className="grid size-9 place-items-center rounded-xl bg-brand-soft text-brand">
+            <CreditCard className="size-4.5" aria-hidden />
+          </span>
+          <div>
+            <h2 className="text-base font-bold text-ink">Card payment</h2>
+            <p className="text-xs text-muted">Stripe secure checkout · PaymentIntent</p>
+          </div>
+        </div>
+        <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface-2 px-2.5 py-1.5 font-mono text-[0.625rem] font-semibold uppercase tracking-wider text-muted">
+          <LockKeyhole className="size-3" aria-hidden />
+          Encrypted
+        </span>
+      </div>
+
+      <div className="p-5">
+        <div className="rounded-2xl border border-dashed border-brand/35 bg-brand-soft/45 p-3.5">
+          <div className="flex items-center gap-2 text-[0.6875rem] font-bold uppercase tracking-[0.14em] text-brand-strong">
+            <Sparkles className="size-3.5" aria-hidden />
+            Stripe test mode
+            <span className="ml-auto rounded-full bg-surface px-2 py-0.5 font-mono text-[0.5625rem] font-medium normal-case tracking-normal text-subtle">
+              sandbox
+            </span>
+          </div>
+          <div className="mt-2.5 space-y-1.5 font-mono text-[0.6875rem] leading-relaxed text-muted">
+            <p>
+              <span className="font-semibold text-ink">4242 4242 4242 4242</span> → payment succeeds
+            </p>
+            <p>
+              <span className="font-semibold text-ink">4000 0000 0000 0002</span> → card is declined
+            </p>
+            <p className="font-sans text-[0.6875rem] text-subtle">
+              Any future expiry (MM/YY), any CVC and any postal code work in test mode.
+            </p>
+          </div>
+        </div>
+
+        {message ? (
+          <div
+            role="alert"
+            className="mt-4 rounded-xl border border-danger/25 bg-danger-soft px-3.5 py-3 text-sm font-medium text-danger"
+          >
+            {message}
+          </div>
+        ) : null}
+
+        <div className="mt-5 rounded-2xl border border-line bg-surface p-1">
+          <PaymentElement options={{ layout: "tabs" }} />
+        </div>
+
+        <Button type="submit" size="lg" className="mt-5 w-full" loading={busy} disabled={!stripe || !elements}>
+          {stage === "confirming" ? (
+            "Confirming with Stripe…"
+          ) : stage === "verifying" ? (
+            "Verifying payment…"
+          ) : (
+            <>
+              <LockKeyhole className="size-4" aria-hidden />
+              Pay {formatMoney(intent.amount)} securely
+            </>
+          )}
+        </Button>
+
+        {stage !== "idle" ? (
+          <div className="mt-4 space-y-2 rounded-xl border border-line bg-surface-2/70 px-3.5 py-3 text-xs" aria-live="polite">
+            <p className="flex items-center gap-2 font-medium text-ink">
+              {stage === "confirming" ? (
+                <LoaderCircle className="size-4 animate-spin text-brand" aria-hidden />
+              ) : (
+                <CircleCheck className="size-4 text-success" aria-hidden />
+              )}
+              {stage === "confirming" ? "Confirming card details with Stripe…" : "Card confirmed by Stripe"}
+            </p>
+            <p className="flex items-center gap-2 text-muted">
+              {stage === "verifying" ? (
+                <LoaderCircle className="size-4 animate-spin text-brand" aria-hidden />
+              ) : (
+                <span className="size-4 rounded-full border border-line-strong" aria-hidden />
+              )}
+              {stage === "verifying"
+                ? "Verifying the PaymentIntent server-side before marking your booking paid…"
+                : "Server-side verification"}
+            </p>
+          </div>
+        ) : (
+          <p className="mt-4 flex items-start justify-center gap-1.5 text-center text-[0.6875rem] leading-relaxed text-muted">
+            <ShieldCheck className="mt-0.5 size-3.5 shrink-0 text-success" aria-hidden />
+            Card details go directly to Stripe. Your booking is marked paid only after the server verifies the
+            PaymentIntent with Stripe. If the card is declined, nothing is charged and your booking stays accepted.
+          </p>
+        )}
+      </div>
+    </form>
+  );
+}
+
 function CheckoutSkeleton() {
   return (
     <div className="space-y-6">
@@ -108,6 +292,44 @@ export function Checkout({ bookingId }: { bookingId: string }) {
   const { db, ready, error, retry } = useData();
   const [stage, setStage] = useState<Stage>("idle");
   const [submitting, setSubmitting] = useState(false);
+  const [mode, setMode] = useState<"checking" | "stripe" | "simulated">("checking");
+  const [intent, setIntent] = useState<StripeIntentResponse | null>(null);
+  const [stripeNotice, setStripeNotice] = useState("");
+
+  const localBooking = db?.bookings.find((item) => item.id === bookingId);
+  const localStatus = localBooking?.status;
+  const userId = user?.id;
+
+  useEffect(() => {
+    if (!ready || !db || !userId || localStatus !== "ACCEPTED") return;
+    let cancelled = false;
+    setMode("checking");
+    setStripeNotice("");
+    paymentsApi
+      .createIntent(bookingId)
+      .then((result) => {
+        if (cancelled) return;
+        setIntent(result);
+        setMode("stripe");
+      })
+      .catch((err: unknown) => {
+        if (cancelled) return;
+        if (isApiNetworkError(err) || (err instanceof ApiError && err.status === 503)) {
+          setMode("simulated");
+          return;
+        }
+        setStripeNotice(err instanceof Error ? err.message : "Stripe checkout is unavailable right now.");
+        setMode("simulated");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [bookingId, db, localStatus, ready, userId]);
+
+  const stripePromise = useMemo(
+    () => (intent ? loadStripe(intent.publishableKey) : null),
+    [intent],
+  );
 
   const {
     register,
@@ -208,6 +430,20 @@ export function Checkout({ bookingId }: { bookingId: string }) {
     );
   }
 
+  const handleStripeSuccess = () => {
+    toast.success("Payment confirmed by Stripe.", {
+      description: `${formatMoney(booking.amount)} paid for ${booking.ref}. Your slot is locked.`,
+    });
+    router.replace(`/dashboard/customer/payment/success?booking=${booking.id}`);
+  };
+
+  const handleStripeFailure = () => {
+    toast.error("Payment declined", {
+      description: "No money was taken. Your booking is still accepted — try another card.",
+    });
+    router.replace(`/dashboard/customer/payment/fail?booking=${booking.id}`);
+  };
+
   const fillTestCard = (card: string) => {
     setValue("cardNumber", formatCardNumber(card), { shouldValidate: true, shouldDirty: true });
     setValue("expiry", futureExpiry(), { shouldValidate: true, shouldDirty: true });
@@ -276,6 +512,53 @@ export function Checkout({ bookingId }: { bookingId: string }) {
 
       <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[1.05fr_.95fr]">
         {/* Card form */}
+        {mode === "checking" ? (
+          <div className="surface-card overflow-hidden">
+            <div className="flex items-center gap-2.5 border-b border-line px-5 py-4">
+              <span className="grid size-9 place-items-center rounded-xl bg-brand-soft text-brand">
+                <CreditCard className="size-4.5" aria-hidden />
+              </span>
+              <div>
+                <h2 className="text-base font-bold text-ink">Preparing secure checkout</h2>
+                <p className="text-xs text-muted">Connecting to Stripe PaymentIntent…</p>
+              </div>
+            </div>
+            <div className="space-y-3 p-5">
+              <Skeleton className="h-24 w-full rounded-2xl" />
+              <Skeleton className="h-11 w-full rounded-xl" />
+              <Skeleton className="h-12 w-full rounded-xl" />
+            </div>
+          </div>
+        ) : mode === "stripe" && intent && stripePromise ? (
+          <div className="space-y-3">
+            {stripeNotice ? (
+              <div className="rounded-xl border border-warning/25 bg-warning-soft px-3.5 py-3 text-xs font-medium text-warning">
+                {stripeNotice}
+              </div>
+            ) : null}
+            <Elements
+              key={intent.paymentIntentId}
+              stripe={stripePromise}
+              options={{
+                clientSecret: intent.clientSecret,
+                appearance: {
+                  variables: {
+                    colorPrimary: "#1458e6",
+                    borderRadius: "10px",
+                    fontFamily: "inherit",
+                  },
+                },
+              }}
+            >
+              <StripePaymentForm
+                intent={intent}
+                bookingId={booking.id}
+                onSuccess={handleStripeSuccess}
+                onFailure={handleStripeFailure}
+              />
+            </Elements>
+          </div>
+        ) : (
         <form onSubmit={onSubmit} className="surface-card overflow-hidden" noValidate>
           <div className="flex items-center justify-between gap-3 border-b border-line px-5 py-4">
             <div className="flex items-center gap-2.5">
@@ -284,7 +567,7 @@ export function Checkout({ bookingId }: { bookingId: string }) {
               </span>
               <div>
                 <h2 className="text-base font-bold text-ink">Card details</h2>
-                <p className="text-xs text-muted">Stripe sandbox · test mode</p>
+                <p className="text-xs text-muted">Local sandbox fallback · test mode</p>
               </div>
             </div>
             <span className="inline-flex items-center gap-1.5 rounded-full border border-line bg-surface-2 px-2.5 py-1.5 font-mono text-[0.625rem] font-semibold uppercase tracking-wider text-muted">
@@ -446,20 +729,21 @@ export function Checkout({ bookingId }: { bookingId: string }) {
                       <span className="size-4 rounded-full border border-line-strong" aria-hidden />
                     )}
                     {stage === "verifying"
-                      ? "Verifying the Stripe webhook before marking your booking paid…"
-                      : "Webhook verification"}
+                      ? "Verifying the payment before marking your booking paid…"
+                      : "Payment verification"}
                   </p>
                 </div>
               ) : (
                 <p className="flex items-start justify-center gap-1.5 text-center text-[0.6875rem] leading-relaxed text-muted">
                   <ShieldCheck className="mt-0.5 size-3.5 shrink-0 text-success" aria-hidden />
-                  Your booking is marked paid only after Stripe confirms the payment through a verified webhook. If the
-                  card is declined, nothing is charged and your booking stays accepted.
+                  Local sandbox fallback: add STRIPE_SECRET_KEY and STRIPE_PUBLISHABLE_KEY on the server to use real
+                  Stripe PaymentIntents. If the card is declined, nothing is charged and your booking stays accepted.
                 </p>
               )}
             </fieldset>
           </div>
         </form>
+        )}
 
         {/* Order summary */}
         <aside className="surface-card overflow-hidden lg:sticky lg:top-24">
